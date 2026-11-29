@@ -1,0 +1,333 @@
+# Divya Drishti
+
+Divya Drishti is a group-chat search, monitoring, and multi-mode travel planning assistant.
+A member can mention `@DivyaDrishti` (or `Divya Drishti` / `@Nazar`) in a room chat for
+cited web or shopping results, ask it to watch flights, stocks, prices, jobs, or news,
+or compare multi-mode trips on `/travel`. Searches return cited results immediately;
+watches are checked by the scheduler and create alerts only when a real change occurs.
+
+The product runs with real provider data only. There is no in-browser demo mode, no
+sample-data seed, and no runtime fallback to mock prices, fares, or notices. The
+optional seed command creates two rooms with real watch rules; actual values still come
+from the configured providers, and missing optional provider keys clearly report
+`unavailable` / `missing_key`.
+
+---
+
+## 1. Architecture
+
+```
+Frontend (Next.js — warm editorial UI)
+  landing / auth / dashboard / rooms / chat / travel / watches / alerts / voting
+        │  JWT REST + Native WebSockets (/api/v1/ws/rooms/{id}, /api/v1/ws/notifications)
+        ▼
+FastAPI backend
+  auth ─ rooms ─ messages ─ ws ─ travel ─ watches ─ alerts ─ votes ─ internal
+        │
+        ├── deterministic parser + local Ollama fallback
+        ├── APScheduler checks active watches & daily morning brief
+        ├── SerpApi: Google Flights / Google Maps Directions / Google Finance / Google Search & News
+        ├── Optional Travel APIs: Google Maps Routes (GOOGLE_MAPS_API_KEY) & Amadeus Flight Offers
+        ├── You.com: Research / Finance Research for cited explanations
+        ├── Lyzr: Structured verification of watch triggers & travel itineraries
+        ├── BAND: Scout→Verifier agent collaboration room (live WebSocket + REST)
+        └── SQLite (WAL) or PostgreSQL through DATABASE_URL
+```
+
+### Watch Verification Flow (Lyzr + BAND)
+
+When Lyzr and BAND are configured, threshold-based watch checks (flights, stocks, price-topic) follow an extended flow:
+
+1. **Divya Drishti providers** gather the observation and source links as usual.
+2. **Scout (BAND agent)** posts the candidate change with evidence to the BAND room.
+3. **Verifier (BAND agent)** invokes the **Lyzr agent** for structured analysis.
+4. **Lyzr** returns `verified`, `no_change`, or `needs_review` with explanation and cited source evidence.
+5. **Verification validation**: the backend validates the Lyzr response — requires source evidence for `verified`, treats missing evidence as `needs_review`.
+6. **Verifier posts result** to BAND room with decision.
+7. **Only `verified` changes** proceed to alert persistence and real-time delivery over native FastAPI WebSockets.
+8. If `no_change` or `needs_review`: no alert is sent; uncertainty is recorded in the BAND room for human review.
+
+Job and "new results" topic watches skip this flow and use the original path (You.com research + direct alert).
+
+### What happens to one message
+
+1. A user mentions `@DivyaDrishti` (or `Divya Drishti` / `@Nazar`) with a question, such as `phones under 60000`.
+2. For a one-time question, local Ollama refines the search wording without supplying
+   results. SerpApi fetches current listings or web results, and You.com adds a sourced
+   research summary when available.
+3. Divya Drishti replies in the room via REST + WebSocket broadcast with the results,
+   source links, and a short question to narrow the results (for example, preferred phone
+   brand or storage size).
+4. A user can instead explicitly ask Divya Drishti to watch or alert them, such as
+   `@DivyaDrishti track SSC CGL notification`. The backend parses and validates a watch rule.
+5. The scheduler checks due watches with SerpApi; a real change creates a source-backed,
+   deduplicated alert, and You.com explains it when available.
+6. Alerts are saved to the database and pushed live over native FastAPI WebSockets to
+   connected room members, where everyone can vote **YES / NO / WAIT** or mark a flight
+   as booked. A daily morning brief summarizes the rooms.
+
+---
+
+## 2. Prerequisites
+
+- Python 3.11+
+- Node.js 20+ and npm
+- Ollama (default local parser; no API key) or an OpenAI-compatible LLM
+- SerpApi key for live search, shopping results, flight/transit/driving travel planner, and watch checks
+- You.com key for sourced research summaries and alert explanations (direct search results
+  still appear if You.com is unavailable)
+- Optional: `GOOGLE_MAPS_API_KEY` (Google Maps Routes API `computeRoutes` for transit/driving)
+- Optional: `AMADEUS_CLIENT_ID`, `AMADEUS_CLIENT_SECRET`, `AMADEUS_ENV` (Amadeus Self-Service Flight Offers)
+- Optional: Lyzr Enterprise API key and Agent ID (for structured watch & itinerary verification)
+- Optional: BAND agent credentials (Scout + Verifier agent IDs/keys, room ID) for live collaboration
+
+---
+
+## 3. Backend setup
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/Scripts/activate       # Windows bash
+# Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env                # then fill in provider keys
+```
+
+Required `.env` values for a full setup:
+
+```dotenv
+APP_ENV=development
+SECRET_KEY=<long random string, 32+ chars>
+DATABASE_URL=sqlite:///./nazar.db
+FRONTEND_URL=http://localhost:3000
+
+SERPAPI_API_KEY=...
+YOU_API_KEY=...
+
+# Default local parser (no key needed)
+LLM_PROVIDER=ollama
+LLM_BASE_URL=http://localhost:11434
+LLM_OLLAMA_MODEL=llama3.2:3b
+
+# Optional dedicated multi-mode travel providers
+GOOGLE_MAPS_API_KEY=
+AMADEUS_CLIENT_ID=
+AMADEUS_CLIENT_SECRET=
+AMADEUS_ENV=test
+
+# Optional Lyzr Enterprise (structured watch verification)
+LYZR_ENABLED=false
+LYZR_API_KEY=
+LYZR_AGENT_ID=
+LYZR_AGENT_URL=
+
+# Optional BAND (Scout→Verifier agent collaboration room)
+BAND_ENABLED=false
+BAND_SCOUT_AGENT_ID=
+BAND_SCOUT_API_KEY=
+BAND_VERIFIER_AGENT_ID=
+BAND_VERIFIER_API_KEY=
+BAND_ROOM_ID=
+BAND_API_HOST=https://api.band.ai
+BAND_WS_HOST=wss://api.band.ai
+```
+
+Start Ollama:
+
+```bash
+ollama serve
+ollama pull llama3.2:3b
+```
+
+Start the API:
+
+```bash
+cd backend
+.venv/Scripts/python.exe -m uvicorn app.main:app --reload --port 8000
+```
+
+Check it:
+
+```bash
+curl http://localhost:8000/api/v1/health
+# OpenAPI: http://localhost:8000/docs
+```
+
+The health response reports database status, scheduler status, configured providers,
+and the resolved LLM provider/model/base URL. It never returns provider secrets.
+
+### BAND WebSocket Listener (optional, for live agent collaboration)
+
+If `BAND_ENABLED=true` and credentials are configured, run the WebSocket listener
+to receive live mentions and room messages in the BAND collaboration room:
+
+```bash
+cd backend
+.venv/Scripts/python.exe -m workers.band_listener
+```
+
+This keeps a persistent WebSocket connection to BAND, enabling the Scout and Verifier
+agents to receive @mentions and human replies in real time. The listener is optional;
+the REST-based Scout→Verifier handoff works without it.
+
+### Two starter rooms (optional, explicit)
+
+This command creates or reuses a local account and seeds **two rooms** with real,
+validated watch rules. It does not insert any sample prices, fares or notices.
+
+```bash
+cd backend
+.venv/Scripts/python.exe -m scripts.seed_rooms
+```
+
+Defaults:
+
+- Email: `munazir@nazar.local`
+- Password: `nazar-local-2026` (only used when the account is created)
+- Rooms: **Family Travel** (BLR → PAT below ₹6,000) and **Money & Jobs**
+  (ITC 3% move, SSC CGL official notice watch)
+
+Use your own account and password:
+
+```bash
+.venv/Scripts/python.exe -m scripts.seed_rooms \
+  --email you@example.com --password "your-password" --name "Your Name"
+```
+
+The command is idempotent: running it again does not duplicate rooms or watches.
+Charts and latest values stay empty until the scheduler makes real provider checks.
+
+---
+
+## 4. Frontend setup
+
+```bash
+cd frontend
+cp .env.example .env.local
+# edit .env.local
+npm install
+npm run dev
+```
+
+Frontend environment:
+
+```dotenv
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
+Open `http://localhost:3000`, register or log in, and use the seeded rooms or create
+your own. All provider API keys and secrets belong only in `backend/.env`.
+
+### Multi-Mode Travel Planner (`/travel`)
+
+- Compare live **flights** (`google_flights` via SerpApi or optional Amadeus), **trains** & **buses** (`google_maps_directions` via SerpApi or optional Google Maps Routes API), **cabs / local transfers**, and **mixed itineraries** (e.g. Train + Local Cab or Flight + Airport Cab).
+- Endpoints: `POST /api/v1/travel/search` and `POST /api/v1/travel/share` (posts normalized itinerary cards to a room via native WebSockets).
+- Optional provider credentials:
+  - `SERPAPI_API_KEY` (already powers Google Flights and Google Maps Transit/Driving)
+  - `GOOGLE_MAPS_API_KEY` (optional direct Google Maps Routes API `computeRoutes`)
+  - `AMADEUS_CLIENT_ID`, `AMADEUS_CLIENT_SECRET`, `AMADEUS_ENV` (optional Amadeus Self-Service Flight Offers)
+- Booking always requires the traveler's explicit click on the official provider booking link; Divya Drishti never purchases tickets automatically.
+
+---
+
+## 5. Complete user flow
+
+1. **Register / log in** at `/register` or `/login`. The backend returns a JWT; the
+   frontend stores it and calls `/auth/me` for the current user.
+2. **Create a room** or use the two seeded rooms. Every room has an owner, members and
+   an invite code. Share the invite link or WhatsApp link from the room page.
+3. **Join a room** with a code or `/join/<code>` link. Room access is checked on every
+   API call; a non-member cannot read or mutate room data.
+4. **Chat with Divya Drishti** in `/chat/<roomId>` over native FastAPI WebSockets
+   (`/api/v1/ws/rooms/{roomId}`) with automatic reconnect and live room updates. Mention
+   `@DivyaDrishti` (or `Divya Drishti` / `@Nazar`).
+5. **Plan multi-mode trips** in `/travel` to compare cheapest, fastest, and best-fit
+   options across flights, trains, buses, cabs, and mixed itineraries with plain-language
+   tradeoffs, explicit provider booking links, saved flight watches, or room sharing.
+6. **Ask for a watch** in natural language. The chat reply creates the watch and posts a
+   bot confirmation. You can also create one from `/watches` using the form.
+7. **See live checks** on `/watches`: latest value, sparkline, last/next check. The watch
+   detail page shows the full price history and previous alerts from `watch_history`.
+8. **Receive an alert** in `/alerts` (plus account-wide WebSocket notifications at
+   `/api/v1/ws/notifications`) and in the room chat when the rule crosses. Each alert
+   contains the observed value, an explanation, sources, verification status, and an
+   alert-specific vote summary.
+9. **Vote** YES / NO / WAIT. Votes are scoped to the room and broadcast live to members.
+10. **Mark a flight as booked** from an alert. The watch becomes `completed` and the
+    scheduler stops checking it.
+11. **Morning brief** is sent by the scheduler to configured rooms with the previous
+    day's activity. Internal endpoints can trigger a check or brief manually.
+
+The dashboard lists watches and alerts across all rooms the signed-in user belongs to.
+The backend's `GET /watches` and `GET /alerts` are account-wide when `room_id` is omitted.
+
+---
+
+## 6. API map
+
+| Area | Endpoints |
+| --- | --- |
+| Auth | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me` |
+| Rooms | `GET/POST /api/v1/rooms`, `GET /api/v1/rooms/{id}`, `POST /api/v1/rooms/join/{code}`, `POST /api/v1/rooms/{id}/invite`, `GET /api/v1/rooms/{id}/members` |
+| Messages | `GET/POST /api/v1/rooms/{id}/messages` |
+| WebSockets | `WS /api/v1/ws/rooms/{id}`, `WS /api/v1/ws/notifications` (JWT token via `?token=...`) |
+| Travel Planner | `POST /api/v1/travel/search`, `POST /api/v1/travel/share` |
+| Watches | `POST /api/v1/watches/parse`, `GET/POST /api/v1/watches`, `GET/PATCH/DELETE /api/v1/watches/{id}`, `POST /api/v1/watches/{id}/pause`, `POST /api/v1/watches/{id}/resume` |
+| Alerts | `GET /api/v1/alerts`, `GET /api/v1/alerts/{id}`, `POST /api/v1/alerts/{id}/vote`, `POST /api/v1/alerts/{id}/complete`, `GET /api/v1/alerts/{id}/share` |
+| Votes | `GET /api/v1/alerts/{id}/votes` |
+| Operations | `GET /api/v1/health`, protected internal check/brief/worker-status routes |
+
+`GET /watches` and `GET /alerts` accept `room_id`; `GET /alerts` also accepts
+`watch_id`. `GET /watches` accepts `status` and `watch_type`. Watch responses include
+`latest_value` and up to 60 real history points for the UI charts.
+
+---
+
+## 7. Verification
+
+```bash
+cd backend
+.venv/Scripts/python.exe -m compileall -q app scripts
+.venv/Scripts/python.exe -m pytest -q
+
+cd ../frontend
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+The backend test suite is offline by design: provider HTTP calls are mocked so tests do
+not spend credits. Live rooms never fall back to simulated data; missing keys mean that
+provider's checks fail or are reported as `unavailable` / `missing_key`, and the health
+endpoint says so.
+
+---
+
+## 8. Production checklist
+
+- Set `APP_ENV=production` and a random `SECRET_KEY` of 32+ characters. Startup rejects
+  the default/insecure key.
+- Use PostgreSQL for multi-instance deployments. SQLite WAL is supported for a
+  single-instance deployment and is migrated forward on startup.
+- Run one scheduler process (or move checks to a standalone worker) and use sticky
+  sessions or a shared pub/sub broker if scaling WebSockets beyond one API instance.
+- Set `INTERNAL_API_TOKEN` and protect the internal worker endpoints.
+- Put the API and frontend behind HTTPS/WSS; set `FRONTEND_URL` to the public origin.
+- Add provider keys and verify them from `/api/v1/health` and one forced check.
+- Back up the database. Alembic is not included; startup migrations cover the small
+  schema additions in this repository.
+
+## 9. Honest limitations
+
+- No fake fallback data: if SerpApi, You.com, Google Maps, Amadeus, or Lyzr is down or
+  unconfigured, the UI clearly marks that provider's status (`unavailable` / `missing_key`)
+  and omits unavailable estimates rather than inventing fares, times, or booking links.
+- Multi-mode travel covers providers configured via `SERPAPI_API_KEY`, optional
+  `GOOGLE_MAPS_API_KEY`, and optional `AMADEUS_*`; direct Indian Railways / bus carrier
+  APIs are not bundled without an official provider integration, and Divya Drishti never
+  auto-purchases tickets.
+- Government-job verification depends on the official domains in the rule and the
+  provider results. It does not guarantee that a notice is currently open.
+- Stock, flight, and travel fare data are informational, not financial or booking guarantees.
