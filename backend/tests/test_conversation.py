@@ -42,14 +42,6 @@ def test_follow_up_answer_completes_the_watch_without_mention(client, user_a):
     assert second["watch_type"] == "stock"
 
 
-def test_other_members_messages_are_not_taken_as_answers(client, user_a, user_b):
-    room_id = _room(client, user_a)
-    invite = client.post(f"{API}/rooms/{room_id}/invite", headers=user_a["headers"]).json()
-    client.post(f"{API}/rooms/join/{invite['invite_code']}", headers=user_b["headers"])
-    assert _say(client, user_a, room_id, "@Nazar Tata Motors pe nazar rakho")["action"] == "follow_up"
-    assert _say(client, user_b, room_id, "3%")["action"] == "ignored"
-
-
 def test_greeting_gets_help_instantly(client, user_a):
     room_id = _room(client, user_a)
     reply = _say(client, user_a, room_id, "@Nazar hello")

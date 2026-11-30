@@ -20,7 +20,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, init_db
-from app.core.security import hash_password
 from app.models.message import Message
 from app.models.room import Room
 from app.models.room_member import RoomMember
@@ -99,11 +98,11 @@ ROOMS = (
 )
 
 
-def _get_or_create_user(db: Session, email: str, password: str, name: str) -> User:
+def _get_or_create_user(db: Session, email: str, name: str) -> User:
     user = db.scalar(select(User).where(User.email == email.lower()))
     if user is not None:
         return user
-    user = User(name=name, email=email.lower(), password_hash=hash_password(password))
+    user = User(name=name, email=email.lower(), password_hash="disabled")
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -133,12 +132,12 @@ def _get_or_create_room(db: Session, user: User, name: str, description: str) ->
     return room, True
 
 
-def seed(email: str, password: str, name: str) -> list[str]:
+def seed(email: str, name: str = "Divya Drishti", *_ignored: str) -> list[str]:
     init_db()
     db = SessionLocal()
     summary: list[str] = []
     try:
-        user = _get_or_create_user(db, email, password, name)
+        user = _get_or_create_user(db, email, name)
         for spec in ROOMS:
             room, created = _get_or_create_room(db, user, spec["name"], spec["description"])
             if created:
@@ -183,7 +182,7 @@ def seed(email: str, password: str, name: str) -> list[str]:
                         item["rule"],
                     )
             summary.append(f"{room.name}: {room.id} ({room.invite_code})")
-        summary.append(f"Login: {user.email}")
+        summary.append(f"Workspace user: {user.email}")
     finally:
         db.close()
     return summary
@@ -191,16 +190,13 @@ def seed(email: str, password: str, name: str) -> list[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Seed two live starter rooms for Divya Drishti.")
-    parser.add_argument("--email", default="munazir@nazar.local", help="Account email")
-    parser.add_argument("--password", default="nazar-local-2026", help="Password used only if the account is new")
-    parser.add_argument("--name", default="Mohammed Munazir", help="Display name used only if the account is new")
+    parser.add_argument("--email", default="workspace@divyadrishti.local", help="Workspace owner email")
+    parser.add_argument("--name", default="Divya Drishti", help="Display name used if created")
     args = parser.parse_args()
 
     print("Seeding starter rooms with clearly marked example chats (no live prices or notices are fabricated).")
-    for line in seed(args.email, args.password, args.name):
+    for line in seed(args.email, args.name):
         print(f"  {line}")
-    if args.email == "munazir@nazar.local":
-        print("  Password: nazar-local-2026 (change it after logging in)")
     print("Start the backend and open the frontend: the scheduler will fill real history.")
 
 

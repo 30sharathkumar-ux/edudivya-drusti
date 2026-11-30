@@ -26,8 +26,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import models  # noqa: E402,F401
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
-from app.core.security import rate_limiter  # noqa: E402
+from app.core.security import get_workspace_user, rate_limiter  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models.user import User  # noqa: E402
 from app.services.ws_manager import ws_manager  # noqa: E402
 
 
@@ -55,30 +56,32 @@ def db():
         session.close()
 
 
-def register_user(
-    client: TestClient,
-    email: str = "asha@example.com",
-    name: str = "Asha",
-    password: str = "password123",
-) -> dict:
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"name": name, "email": email, "password": password},
-    )
-    assert response.status_code == 201, response.text
-    data = response.json()
+def _create_user(db, email: str = "asha@example.com", name: str = "Asha") -> dict:
+    user = User(name=name, email=email, password_hash="disabled")
+    db.add(user)
+    db.commit()
+    db.refresh(user)
     return {
-        "token": data["access_token"],
-        "user": data["user"],
-        "headers": {"Authorization": f"Bearer {data['access_token']}"},
+        "token": "",
+        "user": {"id": user.id, "name": user.name, "email": user.email},
+        "headers": {},
     }
 
 
 @pytest.fixture
-def user_a(client):
-    return register_user(client, "asha@example.com", "Asha")
+def user_a(db):
+    user = get_workspace_user(db)
+    user.name = "Asha"
+    user.email = "asha@example.com"
+    db.commit()
+    db.refresh(user)
+    return {
+        "token": "",
+        "user": {"id": user.id, "name": user.name, "email": user.email},
+        "headers": {},
+    }
 
 
 @pytest.fixture
-def user_b(client):
-    return register_user(client, "ravi@example.com", "Ravi")
+def user_b(db):
+    return _create_user(db, "ravi@example.com", "Ravi")

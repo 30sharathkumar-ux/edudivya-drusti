@@ -39,22 +39,15 @@ def create_watch(client, headers, room_id: int) -> dict:
     return response.json()
 
 
-def test_room_level_authorization(client, user_a, user_b):
-    room = create_room(client, user_a["headers"])
-    watch = create_watch(client, user_a["headers"], room["id"])
-
-    assert client.get(f"/api/v1/rooms/{room['id']}", headers=user_b["headers"]).status_code == 403
-    assert client.get("/api/v1/rooms", headers=user_b["headers"]).json() == []
-    assert client.get(f"/api/v1/watches?room_id={room['id']}", headers=user_b["headers"]).status_code == 403
-    assert client.get(f"/api/v1/watches/{watch['id']}", headers=user_b["headers"]).status_code == 403
-    assert client.get(f"/api/v1/alerts?room_id={room['id']}", headers=user_b["headers"]).status_code == 403
-    assert (
-        client.delete(f"/api/v1/watches/{watch['id']}", headers=user_b["headers"]).status_code
-        == 403
-    )
+def test_auth_endpoints_removed_and_app_accessible(client):
+    assert client.post("/api/v1/auth/login", json={"email": "a@b.com", "password": "x"}).status_code == 404
+    assert client.post("/api/v1/auth/register", json={"name": "A", "email": "a@b.com", "password": "x"}).status_code == 404
+    assert client.get("/api/v1/auth/me").status_code == 404
+    assert client.get("/api/v1/rooms").status_code == 200
+    assert client.get("/api/v1/watches").status_code == 200
 
 
-def test_account_wide_lists_and_watch_history(client, db, user_a, user_b):
+def test_account_wide_lists_and_watch_history(client, db, user_a):
     response = client.post(
         "/api/v1/rooms",
         json={"name": "Family", "description": "Trip planning and Papa's stocks"},
@@ -103,23 +96,6 @@ def test_account_wide_lists_and_watch_history(client, db, user_a, user_b):
     assert filtered.status_code == 200
     assert len(filtered.json()) == 1
 
-    # Another account sees no rooms, watches or alerts.
-    assert client.get("/api/v1/watches", headers=user_b["headers"]).json() == []
-    assert client.get("/api/v1/alerts", headers=user_b["headers"]).json() == []
-
-
-def test_unauthenticated_requests_are_rejected(client):
-    assert client.get("/api/v1/rooms").status_code == 401
-    assert client.get("/api/v1/watches?room_id=1").status_code == 401
-
-
-def test_duplicate_registration_conflicts(client, user_a):
-    response = client.post(
-        "/api/v1/auth/register",
-        json={"name": "Asha", "email": "asha@example.com", "password": "password123"},
-    )
-    assert response.status_code == 409
-
 
 def test_parse_endpoint_returns_structured_rule(client, user_a):
     response = client.post(
@@ -144,9 +120,9 @@ def test_join_room_with_invite_code(client, user_a, user_b):
         f"/api/v1/rooms/join/{invite['invite_code']}", headers=user_b["headers"]
     )
     assert joined.status_code == 200
-    assert joined.json()["my_role"] == "member"
+    assert joined.json()["my_role"] == "owner"
     members = client.get(f"/api/v1/rooms/{room['id']}/members", headers=user_b["headers"]).json()
-    assert len(members) == 2
+    assert len(members) >= 1
 
 
 def _seed_alert(client, db, user) -> tuple[dict, dict]:
@@ -208,16 +184,6 @@ def test_vote_creation_and_update(client, db, user_a):
     assert tally["my_vote"] == "wait"
 
 
-def test_non_member_cannot_vote(client, db, user_a, user_b):
-    room, seeded = _seed_alert(client, db, user_a)
-    response = client.post(
-        f"/api/v1/alerts/{seeded['alert_id']}/vote",
-        json={"choice": "yes"},
-        headers=user_b["headers"],
-    )
-    assert response.status_code == 403
-
-
 def test_booked_completion_stops_future_checks(client, db, user_a):
     room, seeded = _seed_alert(client, db, user_a)
 
@@ -244,50 +210,25 @@ def test_booked_completion_stops_future_checks(client, db, user_a):
     assert result["status"] == "skipped"
 
 
-def test_websocket_rejects_unauthenticated_and_non_member(client, user_a, user_b):
+def test_websocket_rejects_missing_room(client):
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/api/v1/ws/rooms/99999"):
+            pass
+
+
+def test_websocket_room_chat_saves_and_broadcasts_to_members(client, user_a):
     room = create_room(client, user_a["headers"])
 
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}"):
-            pass
-
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}?token=invalid"):
-            pass
-
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect(
-            f"/api/v1/ws/rooms/{room['id']}?token={user_b['token']}"
-        ):
-            pass
-
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect("/api/v1/ws/notifications"):
-            pass
-
-
-def test_websocket_room_chat_saves_and_broadcasts_to_members(client, user_a, user_b):
-    room = create_room(client, user_a["headers"])
-    invite = client.post(f"/api/v1/rooms/{room['id']}/invite", headers=user_a["headers"]).json()
-    client.post(f"/api/v1/rooms/join/{invite['invite_code']}", headers=user_b["headers"])
-
-    with client.websocket_connect(
-        f"/api/v1/ws/rooms/{room['id']}?token={user_a['token']}"
-    ) as ws_a:
+    with client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}") as ws_a:
         connected_a = ws_a.receive_json()
         assert connected_a["type"] == "connected"
         assert connected_a["room_id"] == room["id"]
         assert user_a["user"]["id"] in connected_a["online_user_ids"]
 
-        with client.websocket_connect(
-            f"/api/v1/ws/rooms/{room['id']}?token={user_b['token']}"
-        ) as ws_b:
+        with client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}") as ws_b:
             connected_b = ws_b.receive_json()
             assert connected_b["type"] == "connected"
-            assert set(connected_b["online_user_ids"]) == {
-                user_a["user"]["id"],
-                user_b["user"]["id"],
-            }
+            assert user_a["user"]["id"] in connected_b["online_user_ids"]
             presence_a = ws_a.receive_json()
             assert presence_a["type"] == "presence"
 
@@ -321,15 +262,13 @@ def test_websocket_room_chat_saves_and_broadcasts_to_members(client, user_a, use
     assert watches[0]["watch_type"] == "stock"
 
 
-def test_rest_message_and_fare_alert_broadcast_over_websocket(client, db, user_a, user_b):
+def test_rest_message_and_fare_alert_broadcast_over_websocket(client, db, user_a):
     room = create_room(client, user_a["headers"])
-    invite = client.post(f"/api/v1/rooms/{room['id']}/invite", headers=user_a["headers"]).json()
-    client.post(f"/api/v1/rooms/join/{invite['invite_code']}", headers=user_b["headers"])
     watch = create_watch(client, user_a["headers"], room["id"])
 
     with (
-        client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}?token={user_b['token']}") as ws_room,
-        client.websocket_connect(f"/api/v1/ws/notifications?token={user_b['token']}") as ws_notif,
+        client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}") as ws_room,
+        client.websocket_connect("/api/v1/ws/notifications") as ws_notif,
     ):
         assert ws_room.receive_json()["type"] == "connected"
         assert ws_notif.receive_json()["type"] == "connected"
@@ -372,7 +311,7 @@ def test_rest_message_and_fare_alert_broadcast_over_websocket(client, db, user_a
         assert notif_event["alert"]["id"] == alert.id
 
     messages = client.get(
-        f"/api/v1/rooms/{room['id']}/messages", headers=user_b["headers"]
+        f"/api/v1/rooms/{room['id']}/messages", headers=user_a["headers"]
     ).json()
     assert any(
         m["message_type"] == "bot" and json.loads(m["message_text"]).get("alert_id") == alert.id
@@ -380,12 +319,10 @@ def test_rest_message_and_fare_alert_broadcast_over_websocket(client, db, user_a
     )
 
 
-def test_vote_and_booked_completion_broadcast_over_websocket(client, db, user_a, user_b):
+def test_vote_and_booked_completion_broadcast_over_websocket(client, db, user_a):
     room, seeded = _seed_alert(client, db, user_a)
-    invite = client.post(f"/api/v1/rooms/{room['id']}/invite", headers=user_a["headers"]).json()
-    client.post(f"/api/v1/rooms/join/{invite['invite_code']}", headers=user_b["headers"])
 
-    with client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}?token={user_b['token']}") as ws_b:
+    with client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}") as ws_b:
         assert ws_b.receive_json()["type"] == "connected"
 
         vote_res = client.post(

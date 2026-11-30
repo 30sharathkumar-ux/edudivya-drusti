@@ -1,78 +1,38 @@
-"""Password hashing, JWT handling, current-user dependency and rate limiting."""
+"""Default workspace user helper and sliding-window rate limiting."""
 
 from __future__ import annotations
 
-import hashlib
-import hmac
-import secrets
 import time
 from collections import defaultdict, deque
-from datetime import datetime, timedelta, timezone
 from threading import Lock
 
-import jwt
-from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
 
-PBKDF2_ITERATIONS = 260_000
-_bearer_scheme = HTTPBearer(auto_error=False)
+DEFAULT_WORKSPACE_EMAIL = "workspace@divyadrishti.local"
+DEFAULT_WORKSPACE_NAME = "Divya Drishti"
 
 
-def hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), PBKDF2_ITERATIONS)
-    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt}${digest.hex()}"
+def get_workspace_user(db: Session = Depends(get_db)) -> User:
+    """Return the active workspace user without requiring sign-in."""
 
+    user = db.scalar(select(User).order_by(User.id.asc()).limit(1))
+    if user is not None:
+        return user
 
-def verify_password(password: str, password_hash: str) -> bool:
-    try:
-        algorithm, iterations, salt, expected = password_hash.split("$", 3)
-    except ValueError:
-        return False
-    if algorithm != "pbkdf2_sha256":
-        return False
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), salt.encode("utf-8"), int(iterations)
+    user = User(
+        name=DEFAULT_WORKSPACE_NAME,
+        email=DEFAULT_WORKSPACE_EMAIL,
+        password_hash="disabled",
     )
-    return hmac.compare_digest(digest.hex(), expected)
-
-
-def create_access_token(user_id: int) -> str:
-    now = datetime.now(timezone.utc)
-    payload = {
-        "sub": str(user_id),
-        "iat": int(now.timestamp()),
-        "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
-    }
-    return jwt.encode(payload, settings.secret_key, algorithm="HS256")
-
-
-def decode_access_token(token: str) -> int | None:
-    try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
-        subject = payload.get("sub")
-        return int(subject) if subject is not None else None
-    except (jwt.PyJWTError, TypeError, ValueError):
-        return None
-
-
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
-    db: Session = Depends(get_db),
-) -> User:
-    if credentials is None or not credentials.credentials:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-    user_id = decode_access_token(credentials.credentials)
-    if user_id is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
-    user = db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    db.add(user)
+    db.commit()
+    db.refresh(user)
     return user
 
 

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_user, rate_limit
+from app.core.security import get_workspace_user, rate_limit
 from app.models.room import Room
 from app.models.user import User
 from app.models.watch import Watch
@@ -36,7 +36,7 @@ def _resolve_watch(db: Session, watch_id: int, user: User) -> tuple[Watch, Room]
 def parse_watch(
     payload: ParseRequest,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> ParseResponse:
     if payload.room_id is not None:
         room_service.get_room_for_user(db, payload.room_id, user)
@@ -48,7 +48,7 @@ def create_watch(
     payload: WatchCreate,
     room_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> WatchOut:
     target_room_id = payload.room_id or room_id
     if target_room_id is None:
@@ -64,7 +64,7 @@ def list_watches(
     status_filter: str | None = Query(default=None, alias="status"),
     watch_type: str | None = Query(default=None),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> list[WatchOut]:
     if room_id is not None:
         room = room_service.get_room_for_user(db, room_id, user)
@@ -78,7 +78,7 @@ def list_watches(
 def get_watch(
     watch_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> WatchOut:
     watch, _room = _resolve_watch(db, watch_id, user)
     return watch_service.to_watch_out(db, watch)
@@ -89,7 +89,7 @@ def update_watch(
     watch_id: int,
     payload: WatchUpdate,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> WatchOut:
     _watch, room = _resolve_watch(db, watch_id, user)
     updated = watch_service.update_watch(db, room, watch_id, payload)
@@ -100,7 +100,7 @@ def update_watch(
 def pause_watch(
     watch_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> WatchOut:
     _watch, room = _resolve_watch(db, watch_id, user)
     paused = watch_service.set_watch_status(db, room, watch_id, "paused")
@@ -111,7 +111,7 @@ def pause_watch(
 def resume_watch(
     watch_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> WatchOut:
     _watch, room = _resolve_watch(db, watch_id, user)
     resumed = watch_service.set_watch_status(db, room, watch_id, "active")
@@ -122,7 +122,7 @@ def resume_watch(
 def delete_watch(
     watch_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> Response:
     _watch, room = _resolve_watch(db, watch_id, user)
     watch_service.delete_watch(db, room, watch_id)

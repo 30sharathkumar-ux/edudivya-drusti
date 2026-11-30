@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import get_workspace_user
 from app.models.alert import Alert
 from app.models.user import User
 from app.schemas.vote import VoteSummary
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/alerts", tags=["votes"])
 def get_votes(
     alert_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> VoteSummary:
     alert = db.get(Alert, alert_id)
     if alert is None:

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import get_workspace_user
 from app.models.alert import Alert
 from app.models.user import User
 from app.models.watch import Watch
@@ -30,7 +30,7 @@ def list_alerts(
     watch_id: int | None = Query(default=None, ge=1),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> list[AlertOut]:
     if watch_id is not None:
         watch = db.get(Watch, watch_id)
@@ -52,7 +52,7 @@ def list_alerts(
 def get_alert(
     alert_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> AlertOut:
     alert = _alert_for_user(db, alert_id, user)
     return alert_service.to_alert_out(db, alert, include_votes=True)
@@ -63,7 +63,7 @@ def vote(
     alert_id: int,
     payload: VoteRequest,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> VoteSummary:
     alert = _alert_for_user(db, alert_id, user)
     voting_service.cast_vote(db, alert, user, payload.choice)
@@ -85,7 +85,7 @@ def complete(
     alert_id: int,
     payload: CompleteRequest | None = None,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> CompleteResponse:
     alert = _alert_for_user(db, alert_id, user)
     result = voting_service.complete_watch(db, alert, user)
@@ -96,7 +96,7 @@ def complete(
 def share(
     alert_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> ShareOut:
     alert = _alert_for_user(db, alert_id, user)
     return alert_service.share_alert(db, alert.room_id, alert.id)

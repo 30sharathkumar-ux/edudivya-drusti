@@ -92,14 +92,10 @@ def list_watches_for_user(
     status_filter: str | None = None,
     watch_type: str | None = None,
 ) -> list[Watch]:
-    """List watches across every room the user belongs to."""
+    """List watches across every room in the workspace."""
 
     _validate_filters(status_filter, watch_type)
-    query = (
-        select(Watch)
-        .join(RoomMember, RoomMember.room_id == Watch.room_id)
-        .where(RoomMember.user_id == user.id)
-    )
+    query = select(Watch)
     if status_filter:
         query = query.where(Watch.status == status_filter)
     if watch_type:

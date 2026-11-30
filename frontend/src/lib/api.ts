@@ -8,50 +8,15 @@ import type {
   ParseResult,
   Room,
   RoomDetail,
-  TokenResponse,
   TravelSearchRequest,
   TravelSearchResponse,
   TravelShareRequest,
-  User,
   VoteChoice,
   VoteSummary,
   Watch,
   WatchRule,
   WatchType,
 } from "./types";
-
-const TOKEN_KEY = "nazar.token";
-export const UNAUTHORIZED_EVENT = "nazar:unauthorized";
-
-export const tokenStore = {
-  get(): string | null {
-    try {
-      return localStorage.getItem(TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  },
-  set(token: string) {
-    try {
-      localStorage.setItem(TOKEN_KEY, token);
-    } catch {}
-  },
-  clear() {
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-    } catch {}
-  },
-};
-
-/** True when a JWT's `exp` claim is in the past. Non-JWT tokens are treated as valid. */
-export function isTokenExpired(token: string): boolean {
-  try {
-    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof payload.exp === "number" && payload.exp * 1000 <= Date.now();
-  } catch {
-    return false;
-  }
-}
 
 export class ApiError extends Error {
   constructor(
@@ -80,7 +45,6 @@ function errorMessage(body: unknown, fallback: string): string {
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  const token = tokenStore.get();
   let res: Response;
   try {
     res = await fetch(`${env.apiUrl}/api/v1${path}`, {
@@ -88,7 +52,6 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
       headers: {
         Accept: "application/json",
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -99,10 +62,6 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
 
-  if (res.status === 401 && token) {
-    tokenStore.clear();
-    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-  }
   if (!res.ok) throw new ApiError(res.status, errorMessage(data, `Request failed (${res.status})`));
   return data as T;
 }
@@ -119,12 +78,6 @@ function qs(params: Record<string, string | number | undefined | null>) {
 }
 
 export const api = {
-  auth: {
-    register: (data: { name: string; email: string; password: string }) =>
-      request<TokenResponse>("POST", "/auth/register", data),
-    login: (data: { email: string; password: string }) => request<TokenResponse>("POST", "/auth/login", data),
-    me: () => request<User>("GET", "/auth/me"),
-  },
   rooms: {
     list: async () => asList(await request<Room[]>("GET", "/rooms")),
     get: (id: number) => request<RoomDetail>("GET", `/rooms/${id}`),

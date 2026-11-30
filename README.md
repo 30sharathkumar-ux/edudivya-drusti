@@ -19,10 +19,10 @@ from the configured providers, and missing optional provider keys clearly report
 ```
 Frontend (Next.js — warm editorial UI)
   landing / auth / dashboard / rooms / chat / travel / watches / alerts / voting
-        │  JWT REST + Native WebSockets (/api/v1/ws/rooms/{id}, /api/v1/ws/notifications)
+        │  REST + Native WebSockets (/api/v1/ws/rooms/{id}, /api/v1/ws/notifications)
         ▼
 FastAPI backend
-  auth ─ rooms ─ messages ─ ws ─ travel ─ watches ─ alerts ─ votes ─ internal
+  rooms ─ messages ─ ws ─ travel ─ watches ─ alerts ─ votes ─ internal
         │
         ├── deterministic parser + local Ollama fallback
         ├── APScheduler checks active watches & daily morning brief
@@ -99,7 +99,6 @@ Required `.env` values for a full setup:
 
 ```dotenv
 APP_ENV=development
-SECRET_KEY=<long random string, 32+ chars>
 DATABASE_URL=sqlite:///./nazar.db
 FRONTEND_URL=http://localhost:3000
 
@@ -184,16 +183,15 @@ cd backend
 
 Defaults:
 
-- Email: `munazir@nazar.local`
-- Password: `nazar-local-2026` (only used when the account is created)
+- Workspace user: `workspace@divyadrishti.local`
 - Rooms: **Family Travel** (BLR → PAT below ₹6,000) and **Money & Jobs**
   (ITC 3% move, SSC CGL official notice watch)
 
-Use your own account and password:
+Use your own workspace email and display name:
 
 ```bash
 .venv/Scripts/python.exe -m scripts.seed_rooms \
-  --email you@example.com --password "your-password" --name "Your Name"
+  --email you@example.com --name "Your Name"
 ```
 
 The command is idempotent: running it again does not duplicate rooms or watches.
@@ -234,12 +232,10 @@ your own. All provider API keys and secrets belong only in `backend/.env`.
 
 ## 5. Complete user flow
 
-1. **Register / log in** at `/register` or `/login`. The backend returns a JWT; the
-   frontend stores it and calls `/auth/me` for the current user.
+1. **Open the app directly** from `/` into Overview (`/dashboard`) or Travel Planner (`/travel`) without any login or registration.
 2. **Create a room** or use the two seeded rooms. Every room has an owner, members and
    an invite code. Share the invite link or WhatsApp link from the room page.
-3. **Join a room** with a code or `/join/<code>` link. Room access is checked on every
-   API call; a non-member cannot read or mutate room data.
+3. **Join a room** with a code or `/join/<code>` link.
 4. **Chat with Divya Drishti** in `/chat/<roomId>` over native FastAPI WebSockets
    (`/api/v1/ws/rooms/{roomId}`) with automatic reconnect and live room updates. Mention
    `@DivyaDrishti` (or `Divya Drishti` / `@Nazar`).
@@ -269,10 +265,9 @@ The backend's `GET /watches` and `GET /alerts` are account-wide when `room_id` i
 
 | Area | Endpoints |
 | --- | --- |
-| Auth | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me` |
 | Rooms | `GET/POST /api/v1/rooms`, `GET /api/v1/rooms/{id}`, `POST /api/v1/rooms/join/{code}`, `POST /api/v1/rooms/{id}/invite`, `GET /api/v1/rooms/{id}/members` |
 | Messages | `GET/POST /api/v1/rooms/{id}/messages` |
-| WebSockets | `WS /api/v1/ws/rooms/{id}`, `WS /api/v1/ws/notifications` (JWT token via `?token=...`) |
+| WebSockets | `WS /api/v1/ws/rooms/{id}`, `WS /api/v1/ws/notifications` |
 | Travel Planner | `POST /api/v1/travel/search`, `POST /api/v1/travel/share` |
 | Watches | `POST /api/v1/watches/parse`, `GET/POST /api/v1/watches`, `GET/PATCH/DELETE /api/v1/watches/{id}`, `POST /api/v1/watches/{id}/pause`, `POST /api/v1/watches/{id}/resume` |
 | Alerts | `GET /api/v1/alerts`, `GET /api/v1/alerts/{id}`, `POST /api/v1/alerts/{id}/vote`, `POST /api/v1/alerts/{id}/complete`, `GET /api/v1/alerts/{id}/share` |
@@ -307,8 +302,7 @@ endpoint says so.
 
 ## 8. Production checklist
 
-- Set `APP_ENV=production` and a random `SECRET_KEY` of 32+ characters. Startup rejects
-  the default/insecure key.
+- Set `APP_ENV=production` in production deployments.
 - Use PostgreSQL for multi-instance deployments. SQLite WAL is supported for a
   single-instance deployment and is migrated forward on startup.
 - Run one scheduler process (or move checks to a standalone worker) and use sticky

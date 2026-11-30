@@ -189,7 +189,7 @@ def test_travel_share_to_room_persists_and_broadcasts_over_websocket(client, use
     ).json()
     opt = search_res["options"][0]
 
-    with client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}?token={user_b['token']}") as ws_b:
+    with client.websocket_connect(f"/api/v1/ws/rooms/{room['id']}") as ws_b:
         assert ws_b.receive_json()["type"] == "connected"
         share_res = client.post(
             "/api/v1/travel/share",

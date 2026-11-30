@@ -9,7 +9,6 @@ import { ErrorState, NazarAvatar } from "@/components/common";
 import { BotMessage, isSilentBotReply, toBotPayload } from "@/components/nazar/bot-message";
 import { Skeleton } from "@/components/ui/card";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { toDate } from "@/lib/format";
 import type { ChatMessage as ChatMessageT, Member, Room, VoteSummary } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
@@ -33,7 +32,6 @@ interface Props {
 
 /** Real-time room conversation backed by FastAPI REST + WebSockets. */
 export function RoomConversation({ room, members, search, onActivity, onPresenceChange }: Props) {
-  const { user } = useAuth();
   const { data, error, loading, reload, setData } = useApi(() => api.messages.list(room.id), [room.id]);
   const [sending, setSending] = useState(false);
   const [wsState, setWsState] = useState<WsConnectionState>("connecting");
@@ -105,11 +103,12 @@ export function RoomConversation({ room, members, search, onActivity, onPresence
     });
   }, [room.id, setData]);
 
+  const activeUserId = room.created_by ?? members[0]?.user_id;
   const names = useMemo(() => new Map(members.map((m) => [m.user_id, m.name])), [members]);
-  const voterNames = useMemo(() => ({ meId: user?.id, names: new Map(members.map((m) => [String(m.user_id), m.name])) }), [members, user?.id]);
+  const voterNames = useMemo(() => ({ meId: activeUserId, names: new Map(members.map((m) => [String(m.user_id), m.name])) }), [members, activeUserId]);
   const mentionables = useMemo<MentionTarget[]>(
-    () => [{ id: "nazar", name: "Divya Drishti", bot: true }, ...members.filter((m) => m.user_id !== user?.id).map((m) => ({ id: String(m.user_id), name: m.name, bot: false }))],
-    [members, user?.id],
+    () => [{ id: "nazar", name: "Divya Drishti", bot: true }, ...members.filter((m) => m.user_id !== activeUserId).map((m) => ({ id: String(m.user_id), name: m.name, bot: false }))],
+    [members, activeUserId],
   );
   const q = search?.trim().toLowerCase() ?? "";
   const all = useMemo(
@@ -134,7 +133,7 @@ export function RoomConversation({ room, members, search, onActivity, onPresence
     const asksNazar = /@(?:nazar|divya\s*dr[iu]shti)\b/i.test(body);
     setSending(true);
     setThinking(asksNazar);
-    const temp: ChatMessageT = { id: --tempId, room_id: room.id, sender_id: user?.id ?? null, message_text: body, message_type: "text", created_at: new Date().toISOString() };
+    const temp: ChatMessageT = { id: --tempId, room_id: room.id, sender_id: activeUserId ?? null, message_text: body, message_type: "text", created_at: new Date().toISOString() };
     setData((prev) => [...(prev ?? []), temp]);
     try {
       const res = await api.messages.send(room.id, body);
@@ -180,7 +179,7 @@ export function RoomConversation({ room, members, search, onActivity, onPresence
           ) : (
             <div className="mx-auto max-w-3xl">
               {messages.map((m, i) => {
-                const isBotMsg = (x: ChatMessageT) => x.sender_id === null || (x.message_type !== "text" && x.sender_id !== user?.id);
+                const isBotMsg = (x: ChatMessageT) => x.sender_id === null || x.message_type !== "text";
                 const d = toDate(m.created_at) ?? new Date();
                 const prev = messages[i - 1];
                 const sep = !prev || (toDate(prev.created_at) ?? new Date()).toDateString() !== d.toDateString() ? <DateSeparator date={d} /> : null;
@@ -198,7 +197,7 @@ export function RoomConversation({ room, members, search, onActivity, onPresence
                         text={m.message_text}
                         name={m.sender_name || names.get(m.sender_id!) || "Member"}
                         senderId={m.sender_id ?? 0}
-                        mine={m.sender_id === user?.id}
+                        mine={m.sender_id === activeUserId || m.sender_id !== null}
                         time={clock(m.created_at)}
                         pending={m.id < 0}
                         grouped={grouped}

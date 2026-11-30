@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Globe, LogOut, Shield, Trash2, User } from "lucide-react";
+import { Bell, Globe, Shield, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PageContainer } from "@/components/app-shell";
@@ -8,8 +8,6 @@ import { PageHeader } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/misc";
-import { useAuth } from "@/lib/auth";
-import { dateTime } from "@/lib/format";
 import { usePrefs, type Lang } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +37,6 @@ function Section({ icon: Icon, title, children }: { icon: React.ComponentType<{ 
 }
 
 export default function SettingsPage() {
-  const { user, logout } = useAuth();
   const { prefs, update, t } = usePrefs();
   const [permission, setPermission] = useState(() => (typeof Notification !== "undefined" ? Notification.permission : "denied"));
 
@@ -63,18 +60,6 @@ export default function SettingsPage() {
     <PageContainer className="max-w-2xl">
       <PageHeader title={t("settings")} />
       <div className="space-y-4">
-        <Section icon={User} title="Profile">
-          <Row title="Name">
-            <span className="text-sm text-muted-foreground">{user?.name}</span>
-          </Row>
-          <Row title="Email">
-            <span className="truncate text-sm text-muted-foreground">{user?.email}</span>
-          </Row>
-          <Row title="Member since">
-            <span className="text-sm text-muted-foreground">{dateTime(user?.created_at)}</span>
-          </Row>
-        </Section>
-
         <Section icon={Bell} title="Notifications">
           <Row title="Browser notifications" description={permission === "denied" ? "Blocked in browser settings" : "Get notified on this device when Divya Drishti posts an alert"}>
             <Switch checked={prefs.browserNotifications && permission === "granted"} onCheckedChange={toggleBrowserNotifications} aria-label="Browser notifications" />
@@ -108,7 +93,7 @@ export default function SettingsPage() {
         </Section>
 
         <Section icon={Shield} title="Privacy">
-          <Row title="Who sees your data" description="Your name and email are visible to members of rooms you join. Watches and alerts are visible to everyone in that room.">
+          <Row title="Shared workspace" description="Rooms, watches, and alerts are visible across this shared workspace.">
             <span />
           </Row>
           <Row title="Read history on this device" description="Which alerts you've opened is stored only in this browser.">
@@ -117,12 +102,6 @@ export default function SettingsPage() {
             </Button>
           </Row>
         </Section>
-
-        <Card className="p-5">
-          <Button variant="danger" className="w-full sm:w-auto" onClick={logout}>
-            <LogOut /> {t("logout")}
-          </Button>
-        </Card>
       </div>
     </PageContainer>
   );

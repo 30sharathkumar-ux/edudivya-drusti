@@ -1,14 +1,13 @@
 "use client";
 
-import { tokenStore } from "./api";
 import { env } from "./env";
 
 export type WsConnectionState = "connecting" | "connected" | "reconnecting" | "closed";
 
-export function buildWsUrl(path: string, token: string): string {
+export function buildWsUrl(path: string): string {
   const base = env.apiUrl.replace(/^http(?=:\/\/)/i, "ws");
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  return `${base}/api/v1${normalizedPath}?token=${encodeURIComponent(token)}`;
+  return `${base}/api/v1${normalizedPath}`;
 }
 
 export interface ReconnectingWsOptions {
@@ -19,8 +18,8 @@ export interface ReconnectingWsOptions {
 }
 
 /**
- * Connects to a FastAPI WebSocket endpoint with JWT authentication,
- * periodic ping heartbeats, and exponential-backoff reconnection.
+ * Connects to a FastAPI WebSocket endpoint with periodic ping heartbeats
+ * and exponential-backoff reconnection.
  */
 export function connectReconnectingWebSocket({
   path,
@@ -48,14 +47,9 @@ export function connectReconnectingWebSocket({
 
   const connect = () => {
     if (disposed) return;
-    const token = tokenStore.get();
-    if (!token) {
-      onStateChange?.("closed");
-      return;
-    }
 
     onStateChange?.(hasConnectedOnce ? "reconnecting" : "connecting");
-    const ws = new WebSocket(buildWsUrl(path, token));
+    const ws = new WebSocket(buildWsUrl(path));
     socket = ws;
 
     ws.onopen = () => {
@@ -93,7 +87,7 @@ export function connectReconnectingWebSocket({
         onStateChange?.("closed");
         return;
       }
-      // 1008 = Policy Violation (unauthenticated or not a room member); don't spin.
+      // 1008 = Policy Violation (e.g. room not found); don't spin.
       if (ev.code === 1008) {
         onStateChange?.("closed");
         return;

@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api import alerts, auth, messages, rooms, travel, votes, watches, ws
+from app.api import alerts, messages, rooms, travel, votes, watches, ws
 from app.core.config import settings, validate_runtime_settings
 from app.core.database import get_db, init_db
 from app.integrations.serpapi_client import ProviderError
@@ -65,7 +65,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for router in (auth.router, rooms.router, messages.router, watches.router, alerts.router, votes.router, travel.router, ws.router):
+for router in (rooms.router, messages.router, watches.router, alerts.router, votes.router, travel.router, ws.router):
     app.include_router(router, prefix=API_PREFIX)
 
 

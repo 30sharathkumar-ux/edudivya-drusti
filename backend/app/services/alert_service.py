@@ -221,11 +221,7 @@ def deliver_alert(db: Session, alert: Alert, watch: Watch) -> dict[str, Any]:
         room.id,
         {"type": "alert", "room_id": room.id, "alert": alert_data},
     )
-    member_ids = list(
-        db.scalars(select(RoomMember.user_id).where(RoomMember.room_id == room.id)).all()
-    )
-    ws_manager.broadcast_users_sync(
-        member_ids,
+    ws_manager.broadcast_all_notifications_sync(
         {"type": "alert", "room_id": room.id, "alert": alert_data},
     )
     return {"delivered": True, "message_id": bot_msg.id}
@@ -253,13 +249,9 @@ def list_alerts_for_user(
     limit: int = 50,
     watch_id: int | None = None,
 ) -> list[Alert]:
-    """List alerts across every room the user belongs to."""
+    """List alerts across every room in the workspace."""
 
-    query = (
-        select(Alert)
-        .join(RoomMember, RoomMember.room_id == Alert.room_id)
-        .where(RoomMember.user_id == user.id)
-    )
+    query = select(Alert)
     if watch_id is not None:
         query = query.where(Alert.watch_id == watch_id)
     return list(

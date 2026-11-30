@@ -1,19 +1,17 @@
 "use client";
 
-import { Bell, ChevronsUpDown, Compass, Eye, LayoutGrid, LogOut, Menu, MessageCircle, Plus, Settings, Users } from "lucide-react";
+import { Bell, Compass, Eye, LayoutGrid, Menu, MessageCircle, Plus, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Logo, TONES, toneFor } from "@/components/common";
-import { initials, UserAvatar } from "@/components/chat/chat-parts";
+import { initials } from "@/components/chat/chat-parts";
 import { useRooms } from "@/components/rooms/rooms-context";
 import { NotificationBell, SearchButton, useAlertsFeed } from "@/components/shell/search-and-notifications";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/misc";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { usePrefs, type TKey } from "@/lib/prefs";
 import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
@@ -33,7 +31,6 @@ const itemIdle = "text-muted-foreground hover:bg-black/[0.035] hover:text-foregr
 
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { user, logout } = useAuth();
   const { t, isRead } = usePrefs();
   const { rooms, loading, openCreate } = useRooms();
   const alertsFeed = useAlertsFeed();
@@ -104,7 +101,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
           ) : (
             rooms.map((r) => {
               const active = pathname === `/chat/${r.id}`;
-              const online = r.members?.some((m) => m.online && m.user_id !== user?.id);
+              const online = r.members?.some((m) => m.online);
               return (
                 <Link key={r.id} href={`/chat/${r.id}`} onClick={onNavigate} className={cn("px-2 py-1.5", itemBase, active ? itemActive : itemIdle)}>
                   <span className={cn("relative grid size-6 shrink-0 place-items-center rounded-[7px] text-[10px] font-semibold", TONES[toneFor(r.id)].soft)}>
@@ -122,33 +119,17 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      {user && (
-        <div className="border-t border-border/80 p-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className="flex w-full cursor-pointer items-center gap-2.5 rounded-full px-2.5 py-1.5 text-left transition-colors hover:bg-black/[0.04]">
-                <UserAvatar id={user.id} name={user.name} className="size-8 ring-0" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-foreground">{user.name}</span>
-                  <span className="block truncate text-[11.5px] text-muted-foreground">{user.email}</span>
-                </span>
-                <ChevronsUpDown className="size-4 text-subtle" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" side="top" className="w-[220px]">
-              <DropdownMenuItem asChild>
-                <Link href="/settings" onClick={onNavigate}>
-                  <Settings /> {t("settings")}
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem destructive onSelect={logout}>
-                <LogOut /> {t("logout")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      )}
+      <div className="border-t border-border/80 p-2">
+        <Link
+          href="/settings"
+          onClick={onNavigate}
+          aria-current={isActive("/settings") ? "page" : undefined}
+          className={cn("group px-2.5 py-[7px]", itemBase, isActive("/settings") ? itemActive : itemIdle)}
+        >
+          <Settings className={cn("size-4 transition-colors", isActive("/settings") ? "text-primary" : "text-subtle group-hover:text-muted-foreground")} />
+          <span>{t("settings")}</span>
+        </Link>
+      </div>
     </div>
   );
 }

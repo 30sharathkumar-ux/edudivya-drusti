@@ -167,6 +167,14 @@ class ConnectionManager:
         else:
             asyncio.run_coroutine_threadsafe(self.broadcast_users(ids, event), loop)
 
+    def broadcast_all_notifications_sync(self, event: dict[str, Any]) -> None:
+        """Broadcast an alert notification to all currently connected notification clients."""
+
+        with self._lock:
+            ids = list(self._notifications.keys())
+        if ids:
+            self.broadcast_users_sync(ids, event)
+
     def reset(self) -> None:
         with self._lock:
             self._rooms.clear()

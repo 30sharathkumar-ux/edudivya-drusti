@@ -31,16 +31,16 @@ export default function LandingPage() {
             </a>
             <div className="flex items-center gap-2">
               <Link
-                href="/login"
+                href="/travel"
                 className="inline-flex h-8 items-center rounded-full border border-black/[0.09] bg-transparent px-3.5 text-[13px] font-medium text-foreground transition hover:bg-black/5"
               >
-                Log in
+                Travel Planner
               </Link>
               <Link
-                href="/register"
+                href="/dashboard"
                 className="inline-flex h-8 items-center rounded-full bg-[#191919] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-black"
               >
-                Start for free
+                Open app
               </Link>
             </div>
           </nav>
@@ -65,12 +65,18 @@ export default function LandingPage() {
             </p>
 
             {/* Dark Pill CTA Button matching reference image */}
-            <div className="mt-8 flex justify-center">
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Link
-                href="/register"
+                href="/dashboard"
                 className="inline-flex items-center justify-center rounded-full bg-[#191919] px-8 py-3.5 text-[15px] font-medium text-white shadow-[0_2px_12px_rgb(0_0_0/0.12)] transition-all duration-200 hover:bg-black hover:scale-[1.02] active:scale-[0.98]"
               >
-                Start for free
+                Open app
+              </Link>
+              <Link
+                href="/travel"
+                className="inline-flex items-center justify-center rounded-full border border-black/[0.1] bg-white px-7 py-3.5 text-[15px] font-medium text-foreground shadow-2xs transition hover:bg-black/5"
+              >
+                Plan a trip
               </Link>
             </div>
 
@@ -150,10 +156,10 @@ export default function LandingPage() {
             </p>
             <div className="mt-8 flex justify-center">
               <Link
-                href="/register"
+                href="/dashboard"
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-[#191919] px-8 py-3.5 text-[15px] font-medium text-white shadow-[0_2px_12px_rgb(0_0_0/0.12)] transition hover:bg-black hover:scale-[1.02]"
               >
-                Start for free <ArrowRight className="size-4" />
+                Open Divya Drishti <ArrowRight className="size-4" />
               </Link>
             </div>
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { LogIn, MessagesSquare, Plus } from "lucide-react";
+import { MessagesSquare, Plus, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -26,7 +26,7 @@ export default function ChatIndexPage() {
         actions={
           <>
             <Button variant="secondary" onClick={openJoin}>
-              <LogIn /> Join
+              <UserPlus /> Join
             </Button>
             <Button onClick={openCreate}>
               <Plus /> Create room

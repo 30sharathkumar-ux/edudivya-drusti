@@ -18,8 +18,6 @@ class Settings(BaseSettings):
 
     app_name: str = "Divya Drishti"
     app_env: str = "development"
-    secret_key: str = "dev-insecure-secret-change-me"
-    access_token_expire_minutes: int = 60 * 24 * 7
 
     database_url: str = "sqlite:///./nazar.db"
 
@@ -153,22 +151,12 @@ class Settings(BaseSettings):
         return sorted(origins)
 
 
-INSECURE_SECRET_KEYS = {
-    "",
-    "dev-insecure-secret-change-me",
-    "change-me-to-a-long-random-string",
-}
-
-
 def validate_runtime_settings() -> None:
-    """Fail fast on unsafe production configuration and warn on weak choices."""
+    """Warn on weak production choices."""
 
     if not settings.is_production:
         return
 
-    problems: list[str] = []
-    if settings.secret_key in INSECURE_SECRET_KEYS or len(settings.secret_key) < 32:
-        problems.append("SECRET_KEY must be a random value of at least 32 characters")
     if not settings.frontend_url.startswith("https://"):
         logger.warning("FRONTEND_URL is not HTTPS in production")
     if not settings.internal_api_token:
@@ -181,9 +169,6 @@ def validate_runtime_settings() -> None:
         )
     if not settings.serpapi_configured or not settings.you_configured:
         logger.warning("A live data provider key is missing; related watches will be unavailable")
-
-    if problems:
-        raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))
 
 
 @lru_cache

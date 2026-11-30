@@ -38,10 +38,6 @@ def get_room_for_user(db: Session, room_id: int, user: User) -> Room:
     room = db.get(Room, room_id)
     if room is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Room not found")
-    if get_membership(db, room_id, user.id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this room"
-        )
     return room
 
 
@@ -102,12 +98,7 @@ def create_room(db: Session, user: User, payload: RoomCreate) -> RoomOut:
 
 
 def list_rooms(db: Session, user: User) -> list[RoomOut]:
-    rooms = db.scalars(
-        select(Room)
-        .join(RoomMember, RoomMember.room_id == Room.id)
-        .where(RoomMember.user_id == user.id)
-        .order_by(Room.created_at.desc())
-    ).all()
+    rooms = db.scalars(select(Room).order_by(Room.created_at.desc())).all()
     return [to_room_out(db, room, user) for room in rooms]
 
 

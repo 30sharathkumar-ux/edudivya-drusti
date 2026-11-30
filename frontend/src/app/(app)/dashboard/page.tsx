@@ -12,7 +12,6 @@ import { InteractiveGrid } from "@/components/ui/interactive-grid";
 import { Sparkline } from "@/components/watches/sparkline";
 import { WatchDialog } from "@/components/watches/watch-dialog";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { latestValue, nextCheckLabel, plural, relativeTime, targetCondition, toDate, WATCH_TYPE_LABEL, watchTitle } from "@/lib/format";
 import type { Alert, Watch, WatchType } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
@@ -65,7 +64,6 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 export default function DashboardPage() {
-  const { user } = useAuth();
   const { rooms, openCreate } = useRooms();
   const watches = useApi(() => api.watches.list(), [], { pollMs: 60_000 });
   const alerts = useApi(() => api.alerts.list(), [], { pollMs: 60_000 });
@@ -108,7 +106,7 @@ export default function DashboardPage() {
                 {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
               </p>
               <h1 className="mt-1.5 font-serif text-[36px] sm:text-[44px] font-normal leading-tight tracking-[-0.025em] text-[#191919]">
-                {greeting()}, <span className="font-serif italic text-[#191919]">{user?.name.split(" ")[0]}</span>
+                {greeting()}, <span className="font-serif italic text-[#191919]">welcome back</span>
               </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">

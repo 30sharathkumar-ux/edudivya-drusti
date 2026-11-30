@@ -11,7 +11,7 @@ from scripts.seed_rooms import seed
 
 
 def test_seed_rooms_adds_marked_example_chats_only_once(db):
-    seed("rooms@example.com", "password123", "Room Owner")
+    seed("rooms@example.com", "Room Owner")
     owner = db.scalar(select(User).where(User.email == "rooms@example.com"))
     assert owner is not None
     rooms = db.scalars(select(Room).where(Room.created_by == owner.id)).all()
@@ -30,7 +30,7 @@ def test_seed_rooms_adds_marked_example_chats_only_once(db):
         assert len(sample_replies) == 1
         assert sample_replies[0]["text"].startswith("[Sample reply]")
 
-    seed("rooms@example.com", "password123", "Room Owner")
+    seed("rooms@example.com", "Room Owner")
     sample_count = db.scalar(
         select(func.count(Message.id))
         .join(Room, Room.id == Message.room_id)

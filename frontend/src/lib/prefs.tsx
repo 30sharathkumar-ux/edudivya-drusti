@@ -27,7 +27,6 @@ const dict = {
     conversations: "Chat",
     newWatch: "New watch",
     welcome: "Welcome back",
-    logout: "Log out",
   },
   hi: {
     dashboard: "डैशबोर्ड",
@@ -40,7 +39,6 @@ const dict = {
     conversations: "चैट",
     newWatch: "नई निगरानी",
     welcome: "फिर से स्वागत है",
-    logout: "लॉग आउट",
   },
 } as const;
 

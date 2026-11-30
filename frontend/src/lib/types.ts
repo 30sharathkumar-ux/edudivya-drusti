@@ -2,19 +2,6 @@
 
 export type ISODate = string;
 
-export interface User {
-  id: number;
-  name: string;
-  email: string;
-  created_at: ISODate;
-}
-
-export interface TokenResponse {
-  access_token: string;
-  token_type: string;
-  user: User;
-}
-
 export interface Room {
   id: number;
   name: string;

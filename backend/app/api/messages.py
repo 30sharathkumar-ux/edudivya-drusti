@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import get_workspace_user
 from app.models.message import Message
 from app.models.room import Room
 from app.models.user import User
@@ -177,7 +177,7 @@ def list_messages(
     room_id: int,
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> list[MessageOut]:
     room = room_service.get_room_for_user(db, room_id, user)
     messages = db.scalars(
@@ -194,7 +194,7 @@ def post_message(
     room_id: int,
     payload: MessageCreate,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_workspace_user),
 ) -> MessageWithBotOut:
     room = room_service.get_room_for_user(db, room_id, user)
     return create_room_message(

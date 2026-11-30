@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Crown, Link2, LogIn, MessageCircle, MessagesSquare, Plus, Users } from "lucide-react";
+import { Check, Copy, Crown, Link2, MessageCircle, MessagesSquare, Plus, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -42,7 +42,7 @@ function Rooms() {
         actions={
           <>
             <Button variant="secondary" onClick={openJoin}>
-              <LogIn /> Join with code
+              <UserPlus /> Join with code
             </Button>
             <Button onClick={openCreate}>
               <Plus /> Create room

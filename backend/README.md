@@ -87,26 +87,18 @@ include source links and a preference question so a short reply (for example,
 ### Minimal flow with curl
 
 ```bash
-# 1. Register (returns a JWT)
-curl -s -X POST http://localhost:8000/api/v1/auth/register \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Asha","email":"asha@example.com","password":"password123"}'
-
-TOKEN="<access_token from the response>"
-AUTH="Authorization: Bearer $TOKEN"
-
-# 2. Create a room
+# 1. Create a room
 curl -s -X POST http://localhost:8000/api/v1/rooms \
-  -H "$AUTH" -H 'Content-Type: application/json' \
+  -H 'Content-Type: application/json' \
   -d '{"name":"Family"}'
 
-# 3. Preview parsing, then create the watch
+# 2. Preview parsing, then create the watch
 curl -s -X POST http://localhost:8000/api/v1/watches/parse \
-  -H "$AUTH" -H 'Content-Type: application/json' \
+  -H 'Content-Type: application/json' \
   -d '{"text":"@DivyaDrishti Bangalore se Patna 30 Nov 2027 flight 6000 se kam ho toh batao"}'
 
 curl -s -X POST http://localhost:8000/api/v1/watches \
-  -H "$AUTH" -H 'Content-Type: application/json' \
+  -H 'Content-Type: application/json' \
   -d '{
     "room_id": 1,
     "watch_type": "flight",
@@ -117,13 +109,13 @@ curl -s -X POST http://localhost:8000/api/v1/watches \
     }
   }'
 
-# 4. Run the watch immediately instead of waiting for the scheduler
+# 3. Run the watch immediately instead of waiting for the scheduler
 curl -s -X POST http://localhost:8000/api/v1/internal/watches/1/check
 
-# 5. Inspect alerts and vote
-curl -s "http://localhost:8000/api/v1/alerts?room_id=1" -H "$AUTH"
+# 4. Inspect alerts and vote
+curl -s "http://localhost:8000/api/v1/alerts?room_id=1"
 curl -s -X POST http://localhost:8000/api/v1/alerts/1/vote \
-  -H "$AUTH" -H 'Content-Type: application/json' -d '{"choice":"yes"}'
+  -H 'Content-Type: application/json' -d '{"choice":"yes"}'
 ```
 
 ---
@@ -135,7 +127,6 @@ All secrets come from environment variables / `.env`; nothing is hardcoded.
 | Variable | Purpose | Default |
 |---|---|---|
 | `APP_ENV` | `development` / `production` | `development` |
-| `SECRET_KEY` | JWT signing key (change in production) | insecure dev value |
 | `DATABASE_URL` | SQLAlchemy URL | `sqlite:///./nazar.db` |
 | `SERPAPI_API_KEY` | Live flights, maps directions, stocks, search, news & jobs | empty |
 | `YOU_API_KEY` | Research + Finance Research summaries | empty |
@@ -263,12 +254,11 @@ Docs: <https://you.com/docs/guides/research>,
 
 `app/api/ws.py` + `app/services/ws_manager.py`:
 
-- `WS /api/v1/ws/rooms/{room_id}?token=<jwt>` — authenticates the JWT and verifies
-  room membership before accepting the socket. Broadcasts new text messages, bot replies,
-  alerts, vote updates, travel shares, and typing/presence events to connected room
-  members.
-- `WS /api/v1/ws/notifications?token=<jwt>` — account-wide socket pushing live alerts and
-  morning-brief notifications across all rooms the user belongs to.
+- `WS /api/v1/ws/rooms/{room_id}` — verifies room existence and broadcasts new text
+  messages, bot replies, alerts, vote updates, travel shares, and presence events to
+  connected clients.
+- `WS /api/v1/ws/notifications` — workspace-wide socket pushing live alerts and
+  morning-brief notifications.
 - Incoming chat text (`{"type": "message", "message_text": "..."}`) is persisted to the
   database, processed by `bot_service`, and broadcast to the room identically to `POST /rooms/{id}/messages`.
 
@@ -368,14 +358,10 @@ then saves and broadcasts it to each room over native WebSockets.
 
 ## API routes
 
-All HTTP routes are under `/api/v1` and require a Bearer JWT except register/login and
-health. WebSocket endpoints authenticate via `?token=<jwt>` (or `Authorization: Bearer`).
+All HTTP and WebSocket routes are under `/api/v1` and require no user login or JWT.
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/auth/register` | Returns JWT + user (409 on duplicate email) |
-| POST | `/auth/login` | Returns JWT + user |
-| GET | `/auth/me` | Current user |
 | POST | `/rooms` | Create room and owner membership |
 | GET | `/rooms` | Rooms the caller belongs to |
 | GET | `/rooms/{id}` | Room detail (member only) |
@@ -414,19 +400,13 @@ refused in production without a token.
 
 ## Security
 
-- PBKDF2-HMAC-SHA256 password hashing (260k iterations, per-password salt).
-- JWT bearer auth with expiry; no secrets or hashes are ever returned.
-- Room-level authorization on HTTP and WebSocket connections — non-members are rejected
-  (`403`/`404` or WebSocket close code `4403`).
-- Secure random invite codes (8 chars from a 32-char alphabet).
 - Input validation everywhere via Pydantic (rule unions, dates, percentages, IATA codes,
   travel itineraries).
-- Per-IP sliding-window rate limiting on auth and parsing routes, with a configurable
-  global default.
+- Per-IP sliding-window rate limiting on travel, parsing, and internal routes, with a
+  configurable global default.
 - Provider timeouts, retries with backoff, and graceful degradation.
 - CORS restricted to `FRONTEND_URL` (plus localhost in development).
-- Production startup refuses a default or short `SECRET_KEY` and warns on unsafe
-  deployment settings.
+- Internal worker endpoints require `X-Internal-Token` in production.
 - SQLite runs in WAL mode with a busy timeout, and startup migrations keep existing
   databases compatible.
 - There is no runtime demo or mock data path: every observation comes from a live

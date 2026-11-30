@@ -24,7 +24,7 @@ exposed to the browser.
 
 ## Key Features & Flow
 
-1. **Register or log in** (`/register`, `/login`) using JWT auth.
+1. **Open the app directly** from `/` into Overview (`/dashboard`) or Travel Planner (`/travel`) without any login or account setup.
 2. **Overview (`/dashboard`)** shows active watches, latest alerts, pending votes, and rooms.
 3. **Group Chat (`/chat/[id]`)** connects over native FastAPI WebSockets
    (`/api/v1/ws/rooms/{id}`) with automatic reconnect. Mention `@DivyaDrishti` (or type
