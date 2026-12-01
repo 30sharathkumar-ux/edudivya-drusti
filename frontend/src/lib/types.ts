@@ -153,7 +153,29 @@ export interface AlertSource {
   [key: string]: unknown;
 }
 
-export type VerificationStatus = "verified" | "flagged" | "unverified" | "not_applicable" | string;
+export type VerificationStatus =
+  | "verified"
+  | "no_change"
+  | "needs_review"
+  | "flagged"
+  | "unverified"
+  | "not_applicable"
+  | string;
+
+export interface VerificationTraceStep {
+  agent: string;
+  handle?: string | null;
+  action: string;
+  status: string;
+  summary: string;
+  source_urls: string[];
+  timestamp: ISODate;
+  decision: string;
+  confidence?: number | null;
+  latency_ms?: number | null;
+  band_message_id?: string | null;
+  band_room_url?: string | null;
+}
 
 export interface Alert {
   id: number;
@@ -164,6 +186,7 @@ export interface Alert {
   explanation?: string | null;
   sources: AlertSource[];
   verification_status: VerificationStatus;
+  verification_trace?: VerificationTraceStep[];
   event_key: string;
   created_at: ISODate;
   payload?: Record<string, unknown> | null;
@@ -269,6 +292,7 @@ export interface TravelSearchResponse {
     fit_verified?: boolean;
     explanation?: string;
     warnings?: string[];
+    latency_ms?: number | null;
     error?: string;
   } | null;
   band_shared: boolean;

@@ -368,15 +368,42 @@ export default function TravelPlannerPage() {
               </span>
             </div>
 
-            {result.lyzr_analysis?.explanation && (
-              <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-3.5 text-[13px] text-emerald-950">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-700" />
-                <div>
-                  <p className="font-medium">
-                    Lyzr Itinerary Fit Verification
-                    {result.lyzr_analysis.best_fit_option_id ? ` · Recommended: ${result.lyzr_analysis.best_fit_option_id}` : ""}
-                  </p>
-                  <p className="mt-0.5 text-emerald-900/90">{result.lyzr_analysis.explanation}</p>
+            {result.lyzr_analysis && (
+              <div
+                className={cn(
+                  "mt-4 flex items-start gap-2.5 rounded-2xl border p-3.5 text-[13px]",
+                  result.lyzr_analysis.error
+                    ? "border-amber-200/80 bg-amber-50/60 text-amber-950"
+                    : "border-emerald-200/80 bg-emerald-50/50 text-emerald-950",
+                )}
+              >
+                <ShieldCheck className={cn("mt-0.5 size-4 shrink-0", result.lyzr_analysis.error ? "text-amber-700" : "text-emerald-700")} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium">
+                      Lyzr Itinerary Fit Verification
+                      {result.lyzr_analysis.best_fit_option_id ? ` · Recommended: ${result.lyzr_analysis.best_fit_option_id}` : ""}
+                    </p>
+                    {typeof result.lyzr_analysis.latency_ms === "number" && (
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-medium text-emerald-900">
+                        {result.lyzr_analysis.latency_ms} ms
+                      </span>
+                    )}
+                  </div>
+                  {result.lyzr_analysis.explanation ? (
+                    <p className="mt-0.5 text-emerald-900/90">{result.lyzr_analysis.explanation}</p>
+                  ) : result.lyzr_analysis.error ? (
+                    <p className="mt-0.5 text-amber-900/90">
+                      Lyzr verification was unavailable for this search ({result.lyzr_analysis.error}). Provider fares and links remain verified directly from source APIs.
+                    </p>
+                  ) : null}
+                  {result.lyzr_analysis.warnings && result.lyzr_analysis.warnings.length > 0 && (
+                    <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[12px] text-emerald-900/85">
+                      {result.lyzr_analysis.warnings.map((w, idx) => (
+                        <li key={idx}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             )}

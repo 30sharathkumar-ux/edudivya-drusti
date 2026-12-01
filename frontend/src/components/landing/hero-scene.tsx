@@ -24,7 +24,7 @@ export function HeroScene() {
                 </div>
               </div>
               <span className="rounded-full bg-black/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                Live Preview
+                Illustrative example
               </span>
             </div>
 

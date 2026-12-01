@@ -1,7 +1,8 @@
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/common";
 import { HeroScene } from "@/components/landing/hero-scene";
+import { ProviderStatusPill } from "@/components/landing/provider-status-pill";
 
 const STEPS = [
   { title: "Create a room", body: "A private group for your family or friends. Invite them with a WhatsApp link." },
@@ -175,10 +176,7 @@ export default function LandingPage() {
             <span className="text-muted-foreground">Group Chat Agent</span>
           </div>
           <div className="h-3 w-px bg-zinc-200" />
-          <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
-            <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-            Live Provider Checks
-          </div>
+          <ProviderStatusPill />
         </div>
       </div>
 

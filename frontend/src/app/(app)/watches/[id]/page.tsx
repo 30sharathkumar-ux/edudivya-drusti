@@ -7,6 +7,7 @@ import { useState } from "react";
 import { PageContainer } from "@/components/app-shell";
 import { ErrorState, LoadingList, StatusBadge, WatchTypeIcon } from "@/components/common";
 import { VerificationBadge } from "@/components/alerts/alert-card";
+import { VerificationPipelinePanel } from "@/components/alerts/verification-timeline";
 import { useRooms } from "@/components/rooms/rooms-context";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +15,7 @@ import { HistoryChart } from "@/components/watches/history-chart";
 import { ConfirmDelete, useWatchActions } from "@/components/watches/watch-card";
 import { WatchDialog } from "@/components/watches/watch-dialog";
 import { api } from "@/lib/api";
+import { env } from "@/lib/env";
 import { dateTime, latestValue, money, relativeTime, targetCondition, toDate, WATCH_TYPE_LABEL, watchTitle } from "@/lib/format";
 import type { Watch, WatchRule } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
@@ -64,6 +66,11 @@ export default function WatchDetailPage() {
   const { rooms } = useRooms();
   const watch = useApi(() => api.watches.get(watchId), [watchId], { pollMs: 60_000 });
   const alerts = useApi(() => api.alerts.list({ watch_id: watchId }), [watchId]);
+  const health = useApi(async () => {
+    const res = await fetch(`${env.apiUrl}/api/v1/health`, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`Health check failed (${res.status})`);
+    return (await res.json()) as { providers?: Record<string, string> };
+  }, []);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { busy, run } = useWatchActions((w) => (w ? watch.setData(w) : router.replace("/watches")));
@@ -178,6 +185,14 @@ export default function WatchDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          <VerificationPipelinePanel
+            watchType={w.watch_type}
+            bandStatus={health.data?.providers?.band}
+            lyzrStatus={health.data?.providers?.lyzr}
+            loading={health.loading && !health.data}
+            error={health.error}
+          />
 
           <Card>
             <CardHeader>

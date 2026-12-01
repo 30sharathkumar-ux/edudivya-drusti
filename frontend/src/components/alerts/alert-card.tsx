@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowUpRight, Check, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { VerificationBadge, VerificationTimeline } from "@/components/alerts/verification-timeline";
 import { NazarAvatar } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -21,21 +22,7 @@ export function MemberNamesProvider({ value, children }: { value: MemberNames; c
   return <MemberNamesContext.Provider value={value}>{children}</MemberNamesContext.Provider>;
 }
 
-export function VerificationBadge({ status }: { status: string }) {
-  if (status === "verified")
-    return (
-      <span className="inline-flex items-center gap-1 text-[12px] text-primary">
-        <ShieldCheck className="size-3.5" /> Verified
-      </span>
-    );
-  if (status === "flagged")
-    return (
-      <span className="inline-flex items-center gap-1 text-[12px] text-danger">
-        <ShieldAlert className="size-3.5" /> Unconfirmed
-      </span>
-    );
-  return null;
-}
+export { VerificationBadge };
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : typeof v === "number" ? String(v) : null);
 const num = (v: unknown): number | null => (typeof v === "number" && isFinite(v) ? v : null);
@@ -170,7 +157,7 @@ function AlertShell({ alert: initial, watch, compact, className, detailLink = tr
     try {
       const res = await api.alerts.complete(alert.id);
       setBooked(res.booked_by ? `Booked by ${res.booked_by}` : "Booked");
-      toast.success("Marked as booked. Nazar stopped watching this fare.");
+      toast.success("Marked as booked. Divya Drishti stopped watching this fare.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not mark as booked");
     } finally {
@@ -195,9 +182,9 @@ function AlertShell({ alert: initial, watch, compact, className, detailLink = tr
   return (
     <article className={cn("animate-card-in w-full max-w-[520px] rounded-[16px] border border-border bg-surface", alert.verification_status === "flagged" && "border-danger/25", className)}>
       <div className="space-y-4 p-5">
-        <header className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
+        <header className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
           <NazarAvatar className="size-6" />
-          <span className="font-medium text-foreground">Nazar</span>
+          <span className="font-medium text-foreground">Divya Drishti</span>
           <span aria-hidden>·</span>
           <span>{kind}</span>
           <span aria-hidden>·</span>
@@ -231,6 +218,17 @@ function AlertShell({ alert: initial, watch, compact, className, detailLink = tr
           <a href={safeUrl(source.url)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             {source.title || host(source.url!)} <ArrowUpRight className="size-3.5" />
           </a>
+        )}
+
+        {!compact && (alert.verification_trace?.length ?? 0) > 0 && detailLink && (
+          <details className="rounded-xl border border-border/80 bg-muted/20 px-3 py-2">
+            <summary className="cursor-pointer list-none text-xs font-medium text-foreground">
+              Verification timeline · Scout → Verifier → Lyzr ({alert.verification_trace!.length} steps)
+            </summary>
+            <div className="mt-3">
+              <VerificationTimeline alert={alert} />
+            </div>
+          </details>
         )}
 
         {alert.votes && <VotingControls alertId={alert.id} votes={alert.votes} onChange={(v) => setAlert((a) => ({ ...a, votes: v }))} />}

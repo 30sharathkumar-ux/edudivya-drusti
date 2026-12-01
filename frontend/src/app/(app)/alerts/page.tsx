@@ -25,7 +25,7 @@ export default function AlertsPage() {
   const watches = useApi(() => api.watches.list(), []);
   const [room, setRoom] = useState("all");
   const [category, setCategory] = useState<"all" | WatchType>("all");
-  const [verification, setVerification] = useState<"all" | "verified" | "flagged">("all");
+  const [verification, setVerification] = useState<"all" | "verified" | "needs_review" | "no_change" | "flagged">("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
 
   const typeOf = useMemo(() => new Map((watches.data ?? []).map((w) => [w.id, w.watch_type])), [watches.data]);
@@ -94,9 +94,11 @@ export default function AlertsPage() {
             </NativeSelect>
           )}
           <NativeSelect value={verification} onChange={(e) => setVerification(e.target.value as typeof verification)} aria-label="Filter by verification" className="h-8 w-auto rounded-full pr-8 text-[13px]">
-            <option value="all">Any source</option>
-            <option value="verified">Verified only</option>
-            <option value="flagged">Unconfirmed only</option>
+            <option value="all">Any verdict</option>
+            <option value="verified">Lyzr verified</option>
+            <option value="needs_review">Needs review</option>
+            <option value="no_change">No change</option>
+            <option value="flagged">Unconfirmed</option>
           </NativeSelect>
           <button
             type="button"

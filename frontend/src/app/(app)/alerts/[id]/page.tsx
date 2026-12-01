@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { PageContainer } from "@/components/app-shell";
 import { ErrorState, LoadingList } from "@/components/common";
 import { AlertCard } from "@/components/alerts/alert-card";
+import { VerificationTimeline } from "@/components/alerts/verification-timeline";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
@@ -42,9 +43,16 @@ export default function AlertDetailPage() {
       {alert.error && !alert.data ? (
         <ErrorState message={alert.error} onRetry={alert.reload} />
       ) : !alert.data || (watchId && watch.loading) ? (
-        <LoadingList rows={1} />
+        <LoadingList rows={2} />
       ) : (
-        <AlertCard alert={alert.data} watch={watch.data} className="max-w-none" />
+        <div className="space-y-5">
+          <AlertCard alert={alert.data} watch={watch.data} detailLink={false} className="max-w-none" />
+          <VerificationTimeline
+            alert={alert.data}
+            loading={alert.loading && !alert.data}
+            error={alert.error}
+          />
+        </div>
       )}
     </PageContainer>
   );
