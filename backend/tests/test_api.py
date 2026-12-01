@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import date, timedelta
 
@@ -206,7 +207,7 @@ def test_booked_completion_stops_future_checks(client, db, user_a):
     db_watch = db.get(Watch, seeded["watch_id"])
     from app.services.monitoring_service import check_watch
 
-    result = check_watch(db, db_watch, force=True)
+    result = asyncio.run(check_watch(db, db_watch, force=True))
     assert result["status"] == "skipped"
 
 

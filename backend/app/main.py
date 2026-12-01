@@ -17,6 +17,7 @@ from app.core.database import get_db, init_db
 from app.integrations.serpapi_client import ProviderError
 from app.services.monitoring_service import check_watch, get_watch_by_id, in_flight_count
 from app.services.ws_manager import ws_manager
+from app.utils.validators import redact_text_urls
 from app.workers.morning_brief import send_morning_briefs
 from app.workers.scheduler import scheduler_status, shutdown_scheduler, start_scheduler
 
@@ -74,7 +75,11 @@ async def provider_error_handler(_request: Request, exc: ProviderError) -> JSONR
     logger.warning("Provider error (%s): %s", exc.provider, exc.message)
     return JSONResponse(
         status_code=503,
-        content={"detail": exc.message, "provider": exc.provider, "retryable": exc.retryable},
+        content={
+            "detail": redact_text_urls(exc.message),
+            "provider": exc.provider,
+            "retryable": exc.retryable,
+        },
     )
 
 
@@ -105,14 +110,18 @@ def health(db: Session = Depends(get_db)) -> dict:
             "google_maps": "configured" if settings.google_maps_configured else "missing_key",
             "amadeus": "configured" if settings.amadeus_configured else "missing_key",
             "websockets": "enabled",
-            "llm": "configured" if settings.llm_configured else "missing_key",
+            "llm": (
+                "disabled"
+                if settings.resolved_llm_provider == "disabled"
+                else ("configured" if settings.llm_configured else "missing_key")
+            ),
             "lyzr": "configured" if settings.lyzr_configured else "disabled_or_missing_key",
             "band": "configured" if settings.band_configured else "disabled_or_missing_key",
         },
         "llm": {
             "provider": settings.resolved_llm_provider,
-            "model": settings.effective_llm_model,
-            "base_url": settings.effective_llm_base_url,
+            "model": settings.effective_llm_model or None,
+            "base_url": settings.effective_llm_base_url or None,
         },
         "scheduler": scheduler_status(),
     }

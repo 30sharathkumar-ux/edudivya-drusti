@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import date, timedelta
 
 from sqlalchemy import func, select
@@ -76,29 +77,29 @@ def test_alert_only_on_new_crossing(db, monkeypatch):
     monkeypatch.setattr(settings, "max_alerts_per_watch_per_day", 5)
 
     monkeypatch.setattr(monitoring_service.flight_provider, "fetch", lambda rule: observation(7000))
-    first = monitoring_service.check_watch(db, watch, force=True)
+    first = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert first["triggered"] is False
     assert alert_count(db, watch.id) == 0
 
     monkeypatch.setattr(monitoring_service.flight_provider, "fetch", lambda rule: observation(5640))
-    second = monitoring_service.check_watch(db, watch, force=True)
+    second = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert second["triggered"] is True
     assert second["new_crossing"] is True
     assert len(second["alerts_created"]) == 1
     alert = db.get(Alert, second["alerts_created"][0])
     assert alert.sources_json[0]["url"] == "https://www.google.com/travel/flights"
 
-    third = monitoring_service.check_watch(db, watch, force=True)
+    third = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert third["triggered"] is True
     assert third["new_crossing"] is False
     assert third["alerts_created"] == []
 
     monkeypatch.setattr(monitoring_service.flight_provider, "fetch", lambda rule: observation(7200))
-    fourth = monitoring_service.check_watch(db, watch, force=True)
+    fourth = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert fourth["triggered"] is False
 
     monkeypatch.setattr(monitoring_service.flight_provider, "fetch", lambda rule: observation(5500))
-    fifth = monitoring_service.check_watch(db, watch, force=True)
+    fifth = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert fifth["new_crossing"] is True
     assert len(fifth["alerts_created"]) == 1
     assert alert_count(db, watch.id) == 2
@@ -110,13 +111,13 @@ def test_daily_alert_cap_suppresses_extra_crossings(db, monkeypatch):
     monkeypatch.setattr(settings, "max_alerts_per_watch_per_day", 1)
 
     monkeypatch.setattr(monitoring_service.flight_provider, "fetch", lambda rule: observation(5640))
-    assert len(monitoring_service.check_watch(db, watch, force=True)["alerts_created"]) == 1
+    assert len(asyncio.run(monitoring_service.check_watch(db, watch, force=True))["alerts_created"]) == 1
 
     monkeypatch.setattr(monitoring_service.flight_provider, "fetch", lambda rule: observation(7200))
-    monitoring_service.check_watch(db, watch, force=True)
+    asyncio.run(monitoring_service.check_watch(db, watch, force=True))
 
     monkeypatch.setattr(monitoring_service.flight_provider, "fetch", lambda rule: observation(5500))
-    result = monitoring_service.check_watch(db, watch, force=True)
+    result = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert result["new_crossing"] is True
     assert result["alerts_created"] == []
     assert alert_count(db, watch.id) == 1
@@ -130,7 +131,7 @@ def test_provider_failure_does_not_crash_or_alert(db, monkeypatch):
         raise ProviderError("SerpApi temporary failure", retryable=True, provider="serpapi")
 
     monkeypatch.setattr(monitoring_service.flight_provider, "fetch", fail)
-    result = monitoring_service.check_watch(db, watch, force=True)
+    result = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
 
     assert result["status"] == "error"
     assert result["retryable"] is True
@@ -175,13 +176,13 @@ def test_job_notification_alert_is_deduplicated(db, monkeypatch):
     }
     monkeypatch.setattr(monitoring_service.jobs_provider, "fetch", lambda rule: payload)
 
-    first = monitoring_service.check_watch(db, watch, force=True)
+    first = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert len(first["alerts_created"]) == 1
     alert = db.get(Alert, first["alerts_created"][0])
     assert alert.verification_status == "verified"
     assert alert.sources_json[0]["url"] == notice["url"]
 
-    second = monitoring_service.check_watch(db, watch, force=True)
+    second = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert second["alerts_created"] == []
     assert alert_count(db, watch.id) == 1
 
@@ -199,6 +200,6 @@ def test_completed_watch_is_not_checked(db, monkeypatch):
         return observation(100)
 
     monkeypatch.setattr(monitoring_service.flight_provider, "fetch", should_not_run)
-    result = monitoring_service.check_watch(db, watch, force=True)
+    result = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert result["status"] == "skipped"
     assert called["count"] == 0

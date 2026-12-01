@@ -18,6 +18,11 @@ os.environ.update(
         "LLM_API_KEY": "",
         "RATE_LIMIT_PER_MINUTE": "10000",
         "INTERNAL_API_TOKEN": "",
+        "LYZR_ENABLED": "false",
+        "LYZR_API_KEY": "",
+        "BAND_ENABLED": "false",
+        "BAND_SCOUT_API_KEY": "",
+        "BAND_VERIFIER_API_KEY": "",
     }
 )
 

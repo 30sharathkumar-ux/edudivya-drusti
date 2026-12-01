@@ -17,6 +17,7 @@ class AlertOut(BaseModel):
     explanation: str | None = None
     sources: list[dict[str, Any]] = Field(default_factory=list)
     verification_status: str
+    verification_trace: list[dict[str, Any]] = Field(default_factory=list)
     event_key: str
     created_at: datetime
     payload: dict[str, Any] | None = None

@@ -33,6 +33,7 @@ from app.schemas.travel import (
 )
 from app.services.ws_manager import ws_manager
 from app.utils.normalization import format_money, to_utc_iso
+from app.utils.validators import redact_text_urls
 
 logger = logging.getLogger(__name__)
 
@@ -265,10 +266,24 @@ async def search_travel(
         )
 
     keys = list(tasks.keys())
-    gathered = await asyncio.gather(*tasks.values())
+    gathered = await asyncio.gather(*tasks.values(), return_exceptions=True)
     by_mode: dict[str, list[TravelOption]] = {}
     statuses: list[ProviderStatus] = []
-    for key, (opts, status_obj) in zip(keys, gathered):
+    for key, result in zip(keys, gathered):
+        if isinstance(result, BaseException):
+            logger.warning("Travel provider %s failed: %s", key, result)
+            by_mode[key] = []
+            if key in requested:
+                statuses.append(
+                    ProviderStatus(
+                        provider=f"SerpApi ({key})",
+                        mode=key,
+                        status="error",
+                        detail=redact_text_urls(f"Provider request failed: {result}"),
+                    )
+                )
+            continue
+        opts, status_obj = result
         by_mode[key] = opts
         if key in requested:
             statuses.append(status_obj)
@@ -312,13 +327,17 @@ async def search_travel(
                 key=lambda o: o.duration_minutes if o.duration_minutes is not None else 10**9,
             )
             station_origin = f"{dest_city} Railway Station"
-            cab_opts, _ = await asyncio.to_thread(
-                active_adapter.fetch_directions,
-                station_origin,
-                req.destination,
-                mode="cab",
-                currency=req.currency,
-            )
+            try:
+                cab_opts, _ = await asyncio.to_thread(
+                    active_adapter.fetch_directions,
+                    station_origin,
+                    req.destination,
+                    mode="cab",
+                    currency=req.currency,
+                )
+            except Exception as exc:
+                logger.warning("Mixed train cab lookup failed: %s", exc)
+                cab_opts = []
             cab_leg = (
                 cab_opts[0].legs[0]
                 if cab_opts and cab_opts[0].legs
@@ -351,13 +370,17 @@ async def search_travel(
             )
             dest_iata = resolve_city_iata(req.destination)
             airport_origin = f"{dest_iata} Airport" if dest_iata else f"{dest_city} Airport"
-            cab_opts, _ = await asyncio.to_thread(
-                active_adapter.fetch_directions,
-                airport_origin,
-                req.destination,
-                mode="cab",
-                currency=req.currency,
-            )
+            try:
+                cab_opts, _ = await asyncio.to_thread(
+                    active_adapter.fetch_directions,
+                    airport_origin,
+                    req.destination,
+                    mode="cab",
+                    currency=req.currency,
+                )
+            except Exception as exc:
+                logger.warning("Mixed flight cab lookup failed: %s", exc)
+                cab_opts = []
             cab_leg = (
                 cab_opts[0].legs[0]
                 if cab_opts and cab_opts[0].legs

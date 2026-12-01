@@ -110,19 +110,28 @@ class Settings(BaseSettings):
     @property
     def resolved_llm_provider(self) -> str:
         explicit = self.llm_provider.strip().lower()
+        if explicit in {"disabled", "none", "off"}:
+            return "disabled"
         if explicit in {"ollama", "openai"}:
             return explicit
         base = (self.llm_base_url or "").lower()
         if "11434" in base or "localhost" in base or "127.0.0.1" in base:
+            if self.is_production and not self.llm_api_key:
+                return "disabled"
             return "ollama"
         if self.llm_api_key:
             return "openai"
+        if self.is_production:
+            return "disabled"
         return "ollama"
 
     @property
     def effective_llm_base_url(self) -> str:
+        provider = self.resolved_llm_provider
+        if provider == "disabled":
+            return ""
         base = (self.llm_base_url or "").strip().rstrip("/")
-        if self.resolved_llm_provider == "ollama":
+        if provider == "ollama":
             if not base or "api.openai.com" in base:
                 return "http://localhost:11434"
             return base
@@ -130,7 +139,10 @@ class Settings(BaseSettings):
 
     @property
     def effective_llm_model(self) -> str:
-        if self.resolved_llm_provider == "ollama" and (
+        provider = self.resolved_llm_provider
+        if provider == "disabled":
+            return ""
+        if provider == "ollama" and (
             not self.llm_model or self.llm_model.startswith(("gpt", "o1", "o3", "text-"))
         ):
             return self.llm_ollama_model
@@ -138,8 +150,11 @@ class Settings(BaseSettings):
 
     @property
     def llm_configured(self) -> bool:
-        # A local Ollama server needs no API key; OpenAI-compatible providers do.
-        if self.resolved_llm_provider == "ollama":
+        # Local/configured Ollama needs no API key; OpenAI-compatible providers do; disabled means off.
+        provider = self.resolved_llm_provider
+        if provider == "disabled":
+            return False
+        if provider == "ollama":
             return True
         return bool(self.llm_api_key)
 

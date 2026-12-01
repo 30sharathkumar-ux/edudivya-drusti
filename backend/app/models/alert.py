@@ -36,6 +36,7 @@ class Alert(Base):
     verification_status: Mapped[str] = mapped_column(
         String(32), default="not_applicable", nullable=False
     )
+    verification_trace: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     event_key: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
 

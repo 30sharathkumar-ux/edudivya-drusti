@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -67,10 +68,10 @@ def test_price_watch_alerts_on_new_crossing(db, monkeypatch):
     monkeypatch.setattr(settings, "max_alerts_per_watch_per_day", 5)
 
     monkeypatch.setattr(monitoring_service.topic_provider, "fetch", lambda rule: topic_obs([item("a", 64999)], 64999))
-    assert monitoring_service.check_watch(db, watch, force=True)["alerts_created"] == []
+    assert asyncio.run(monitoring_service.check_watch(db, watch, force=True))["alerts_created"] == []
 
     monkeypatch.setattr(monitoring_service.topic_provider, "fetch", lambda rule: topic_obs([item("b", 58999)], 58999))
-    result = monitoring_service.check_watch(db, watch, force=True)
+    result = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert len(result["alerts_created"]) == 1
     alert = alerts(db, watch.id)[0]
     assert "58,999" in alert.observed_value
@@ -83,14 +84,14 @@ def test_new_results_watch_posts_baseline_then_only_new_items(db, monkeypatch):
     monkeypatch.setattr(settings, "max_alerts_per_watch_per_day", 5)
 
     monkeypatch.setattr(monitoring_service.topic_provider, "fetch", lambda rule: topic_obs([item("x"), item("y"), item("z")]))
-    first = monitoring_service.check_watch(db, watch, force=True)
+    first = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert len(first["alerts_created"]) == 1  # only the latest result, not all three
 
-    second = monitoring_service.check_watch(db, watch, force=True)
+    second = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert second["alerts_created"] == []  # nothing new
 
     monkeypatch.setattr(monitoring_service.topic_provider, "fetch", lambda rule: topic_obs([item("new"), item("x"), item("y")]))
-    third = monitoring_service.check_watch(db, watch, force=True)
+    third = asyncio.run(monitoring_service.check_watch(db, watch, force=True))
     assert len(third["alerts_created"]) == 1
     assert "Result new" in alerts(db, watch.id)[-1].title
 

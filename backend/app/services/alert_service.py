@@ -78,6 +78,7 @@ def build_alert_payload(alert: Alert, watch: Watch, db: Session | None = None) -
         or "A research-backed explanation is unavailable for this alert. The observed data above is from the live provider.",
         "sources": alert.sources_json or [],
         "verification_status": alert.verification_status,
+        "verification_trace": list(alert.verification_trace or []),
         "actions": ACTIONS,
         "share_url": f"{settings.frontend_url.rstrip('/')}/alerts/{alert.id}",
         "created_at": alert.created_at.isoformat() + "Z",
@@ -135,6 +136,7 @@ def create_alert(
     explanation: str | None,
     sources: list[dict[str, Any]],
     verification_status: str = "not_applicable",
+    verification_trace: list[dict[str, Any]] | None = None,
 ) -> Alert | None:
     """Create an alert unless it duplicates an event or exceeds the daily cap."""
 
@@ -161,6 +163,7 @@ def create_alert(
         explanation=explanation,
         sources_json=sources,
         verification_status=verification_status,
+        verification_trace=list(verification_trace or []),
         event_key=event_key,
     )
     db.add(alert)
@@ -281,6 +284,7 @@ def to_alert_out(db: Session, alert: Alert, include_votes: bool = False) -> Aler
         explanation=alert.explanation,
         sources=alert.sources_json or [],
         verification_status=alert.verification_status,
+        verification_trace=list(alert.verification_trace or []),
         event_key=alert.event_key,
         created_at=alert.created_at,
         payload=build_alert_payload(alert, alert.watch, db),

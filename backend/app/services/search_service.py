@@ -484,9 +484,9 @@ def search(text: str, parsed: dict) -> dict[str, Any]:
     cited_items = _shopping_display_items(items, rule) if source == "shopping" else items
     displayed_items = cited_items[:MAX_RESULTS]
     if source == "shopping":
-        matching = _matching_shopping_items(items, rule)
+        matching = [item for item in _matching_shopping_items(items, rule) if item.get("price") is not None]
         if matching:
-            lowest = min(matching, key=lambda item: item["price"])
+            lowest = min(matching, key=lambda item: float(item["price"]))
             summary = (
                 f"{len(matching)} listings for {rule.get('query')}; lowest is "
                 f"{format_money(lowest['price'], rule.get('currency', 'INR'))}."
