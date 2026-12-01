@@ -1,0 +1,61 @@
+services:
+  - type: web
+    name: edudivya-drusti
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: FRONTEND_URL
+        value: https://divya-drusti.onrender.com
+      - key: LLM_PROVIDER
+        value: disabled
+      - key: INTERNAL_API_TOKEN
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: divya-drishti-db
+          property: connectionString
+      - key: SERPAPI_API_KEY
+        sync: false
+      - key: YOU_API_KEY
+        sync: false
+      - key: LYZR_ENABLED
+        value: "true"
+      - key: LYZR_API_KEY
+        sync: false
+      - key: LYZR_AGENT_ID
+        sync: false
+      - key: BAND_ENABLED
+        value: "true"
+      - key: BAND_SCOUT_AGENT_ID
+        sync: false
+      - key: BAND_SCOUT_API_KEY
+        sync: false
+      - key: BAND_VERIFIER_AGENT_ID
+        sync: false
+      - key: BAND_VERIFIER_API_KEY
+        sync: false
+      - key: BAND_ROOM_ID
+        sync: false
+      - key: BAND_API_HOST
+        value: https://app.band.ai
+
+  - type: web
+    name: divya-drusti
+    runtime: node
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://edudivya-drusti.onrender.com
+
+databases:
+  - name: divya-drishti-db
+    databaseName: divya_drishti
+    user: divya_drishti
+    plan: free

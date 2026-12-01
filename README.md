@@ -6,11 +6,11 @@ cited web or shopping results, ask it to watch flights, stocks, prices, jobs, or
 or compare multi-mode trips on `/travel`. Searches return cited results immediately;
 watches are checked by the scheduler and create alerts only when a real change occurs.
 
-The product runs with real provider data only. There is no in-browser demo mode, no
-sample-data seed, and no runtime fallback to mock prices, fares, or notices. The
-optional seed command creates two rooms with real watch rules; actual values still come
-from the configured providers, and missing optional provider keys clearly report
-`unavailable` / `missing_key`.
+The product runs with real provider data only. There is no in-browser demo mode and no
+runtime fallback to mock prices, fares, or notices. The optional `scripts.seed_rooms`
+command seeds starter family rooms (`Family Travel` and `Money & Jobs`) with validated
+watch rules; all observed prices, fares, and notices still come from live providers, and
+missing optional provider keys clearly report `unavailable` / `missing_key`.
 
 ---
 
@@ -34,20 +34,38 @@ FastAPI backend
         └── SQLite (WAL) or PostgreSQL through DATABASE_URL
 ```
 
-### Watch Verification Flow (Lyzr + BAND)
+### How we use BAND and Lyzr
 
-When Lyzr and BAND are configured, threshold-based watch checks (flights, stocks, price-topic) follow an extended flow:
+When threshold-based watches (`flight`, `stock`, and price-threshold `topic` watches) cross a rule, **Divya Drishti** enforces an explicit two-agent collaboration + independent verification gate before notifying the family:
 
-1. **Divya Drishti providers** gather the observation and source links as usual.
-2. **Scout (BAND agent)** posts the candidate change with evidence to the BAND room.
-3. **Verifier (BAND agent)** invokes the **Lyzr agent** for structured analysis.
-4. **Lyzr** returns `verified`, `no_change`, or `needs_review` with explanation and cited source evidence.
-5. **Verification validation**: the backend validates the Lyzr response — requires source evidence for `verified`, treats missing evidence as `needs_review`.
-6. **Verifier posts result** to BAND room with decision.
-7. **Only `verified` changes** proceed to alert persistence and real-time delivery over native FastAPI WebSockets.
-8. If `no_change` or `needs_review`: no alert is sent; uncertainty is recorded in the BAND room for human review.
+```
+Provider Observation (SerpApi / You.com)
+        │
+        ▼
+[1] BAND Scout (@Scout) ── posts candidate observation + cited links ──▶ BAND Room (app.band.ai)
+        │
+        ▼
+[2] BAND Verifier (@Verifier) ── sends evidence & watch rule ──────────▶ Lyzr Studio v3 Agent
+        │                                                                      │
+        │                                             returns verified / no_change / needs_review
+        ▼                                                                      │
+[3] Evidence Guardrail (monitoring_service.py) ◀───────────────────────────────┘
+        │  - verified WITHOUT source_evidence ──▶ auto-downgraded to needs_review (no alert)
+        │  - no_change / needs_review ──────────▶ Verifier records hold in BAND room (no alert)
+        │  - verified WITH source_evidence ─────▶ Verifier posts delivery + saves alert + WS push
+        ▼
+Alert Detail & Watch Detail UI (Band Timeline + Lyzr Verdict Card + Family YES/NO/WAIT Vote)
+```
 
-Job and "new results" topic watches skip this flow and use the original path (You.com research + direct alert).
+Key implementation modules and contracts:
+
+- **BAND REST client**: [`backend/app/integrations/band_client.py`](backend/app/integrations/band_client.py) — calls BAND Agent REST API (`https://app.band.ai/api/v1/agent` with `X-API-Key`) for room participant resolution (`GET /chats/{room_id}/participants`) and mention-scoped Scout → Verifier handoff posts (`POST /chats/{room_id}/messages`).
+- **Lyzr Studio v3 client**: [`backend/app/integrations/lyzr_client.py`](backend/app/integrations/lyzr_client.py) — calls `POST https://agent-prod.studio.lyzr.ai/v3/inference/chat/` with `x-api-key` for both threshold watch verification and `/travel` itinerary fit verification, normalizing `uncertain`/`ambiguous`/`flagged` into `needs_review` and tracking `latency_ms`.
+- **Verification orchestration & evidence rule**: [`backend/app/services/monitoring_service.py`](backend/app/services/monitoring_service.py) — runs Scout → Verifier → Lyzr, downgrades any `verified` verdict missing cited `source_evidence` to `needs_review`, blocks alerts for non-`verified` outcomes, and persists a redacted `verification_trace` (query tokens scrubbed via `sanitize_url`).
+- **Failure behavior**: If Lyzr or BAND fails or is unconfigured, threshold checks record the trace status honestly without crashing, and `/travel` surfaces any `lyzr_analysis.error` while keeping live provider booking links usable.
+- **Proof & Demo Docs**: See [`SPONSORS.md`](SPONSORS.md) and [`DEMO.md`](DEMO.md) for the exact claim-to-code map and judge demo walkthrough.
+
+Job and `"new_results"` topic watches bypass the threshold gate and use You.com research + direct alert creation.
 
 ### What happens to one message
 
@@ -129,8 +147,8 @@ BAND_SCOUT_API_KEY=
 BAND_VERIFIER_AGENT_ID=
 BAND_VERIFIER_API_KEY=
 BAND_ROOM_ID=
-BAND_API_HOST=https://api.band.ai
-BAND_WS_HOST=wss://api.band.ai
+BAND_API_HOST=https://app.band.ai
+BAND_WS_HOST=wss://app.band.ai
 ```
 
 Start Ollama:
@@ -300,18 +318,17 @@ endpoint says so.
 
 ---
 
-## 8. Production checklist
+## 8. Production deployment (Render Blueprint) & checklist
 
-- Set `APP_ENV=production` in production deployments.
-- Use PostgreSQL for multi-instance deployments. SQLite WAL is supported for a
-  single-instance deployment and is migrated forward on startup.
-- Run one scheduler process (or move checks to a standalone worker) and use sticky
-  sessions or a shared pub/sub broker if scaling WebSockets beyond one API instance.
-- Set `INTERNAL_API_TOKEN` and protect the internal worker endpoints.
-- Put the API and frontend behind HTTPS/WSS; set `FRONTEND_URL` to the public origin.
-- Add provider keys and verify them from `/api/v1/health` and one forced check.
-- Back up the database. Alembic is not included; startup migrations cover the small
-  schema additions in this repository.
+Deploy both services reproducibly with [`render.yaml`](render.yaml) (Render Blueprint):
+
+- **Backend (`edudivya-drusti`)**: `rootDir: backend`, `buildCommand: pip install -r requirements.txt`, `startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /api/v1/health`.
+- **Frontend (`divya-drusti`)**: `rootDir: frontend`, `buildCommand: npm install && npm run build`, `startCommand: npm run start`, `NEXT_PUBLIC_API_URL=https://edudivya-drusti.onrender.com`.
+- **Production environment variables**: set `APP_ENV=production`, `FRONTEND_URL=https://divya-drusti.onrender.com`, a strong secret `INTERNAL_API_TOKEN`, `LLM_PROVIDER=disabled` (unless pointing at a reachable OpenAI-compatible endpoint; local Ollama URLs are automatically disabled in production), `SERPAPI_API_KEY`, `YOU_API_KEY`, `LYZR_ENABLED=true`, `LYZR_API_KEY`, `LYZR_AGENT_ID`, `BAND_ENABLED=true`, `BAND_SCOUT_AGENT_ID`, `BAND_SCOUT_API_KEY`, `BAND_VERIFIER_AGENT_ID`, `BAND_VERIFIER_API_KEY`, `BAND_ROOM_ID`, and `BAND_API_HOST=https://app.band.ai`.
+- **Persistence**: attach a PostgreSQL database via `DATABASE_URL` (`render.yaml` provisions `divya-drishti-db`) or a Render persistent disk so SQLite survives redeploys. Startup migrations in `backend/app/core/database.py` add new columns forward-only on both SQLite and PostgreSQL.
+- **Shared-workspace demo mode**: authentication was removed for frictionless hackathon judging (`workspace@divyadrishti.local`), so all visitors share the same workspace identity.
+- Run one scheduler process (or move checks to a standalone worker) and use sticky sessions or a shared pub/sub broker if scaling WebSockets beyond one API instance.
+- Put the API and frontend behind HTTPS/WSS and protect `/api/v1/internal/*` with `X-Internal-Token`.
 
 ## 9. Honest limitations
 
